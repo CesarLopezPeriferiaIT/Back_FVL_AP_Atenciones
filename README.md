@@ -1,0 +1,70 @@
+# Back_FVL_AP_Atenciones
+
+Backend de visitas, persistencia protegida y sincronización para Atención al Parto. Conserva `GET /ap/session` y se integra aditivamente con `Back_FVL_Login`, sin cambiar el flujo existente de registro o login.
+
+## Estado de esta entrega
+
+La configuración opcional de integración habilita la fachada de identidad y el esquema SQL ejecutable. Consulta el [runbook por ambiente](../aidlc-docs/construction/build-and-test/ap-integracion-backend.md). Las instrucciones de diagnóstico de este README corresponden al arranque sin esos insumos.
+
+La implementación incluye los endpoints U-04, control de versión, idempotencia transaccional SQL Server, consulta paginada de visitas activas y recuperación de snapshots opacos. Los adaptadores de SQL e identidad mTLS se ejecutaron en la composición E2E local con Login y SQL Server. La readiness y las rutas de negocio fallan cerradas cuando la configuración o una dependencia está ausente; el pase local no homologa contratos, credenciales ni infraestructura de `dev`.
+
+No se conecta al SQL de LOGIN, no comparte secretos JWT y no interpreta ni descifra contenido clínico. Los tests locales usan proveedores y registros de prueba no clínicos; esos dobles no se cargan en runtime.
+
+## Desarrollo local
+
+Requisitos: Node.js `>=24 <25` y npm compatible.
+
+```powershell
+npm ci
+npm run build
+npm start
+```
+
+El servidor escucha en `AP_PORT` (predeterminado `3000`). `/health/live` confirma que el proceso está activo. `/health/ready` permanece en `503 NOT_READY` hasta que haya identidad institucional, clave de cursor y SQL con el esquema homologado. Sin esas integraciones, las rutas de negocio no aceptan ni confirman operaciones.
+
+`npm run typecheck`, `npm run validate:openapi` y `npm run test:coverage` son comandos de verificación. La suite local registra 42/42 pruebas, 92,43 % de líneas y 90,40 % de ramas. La ejecución E2E Docker valida el camino SQL y la idempotencia con fixtures técnicos. Estos resultados no acreditan una conexión al SQL Server institucional.
+
+## Configuración
+
+`.env.example` enumera nombres de variables, pero no contiene credenciales. El proceso no carga automáticamente ese archivo: inyectar configuración mediante el mecanismo aprobado de cada ambiente.
+
+| Variable | Uso |
+| --- | --- |
+| `AP_PORT` | Puerto HTTP del proceso. |
+| `AP_IDENTITY_TIMEOUT_MS` | Límite de espera del proveedor U-01. |
+| `AP_MAX_OPERATION_BYTES` | Límite técnico de solicitud JSON. `1048576` es provisional y debe homologarse bajo D-08. |
+| `AP_ACTIVE_VISITS_PAGE_SIZE` | Tamaño de página. `50` es provisional y debe homologarse bajo D-08. |
+| `AP_CURSOR_KEY_BASE64` | Clave AES-256-GCM codificada en Base64 para cifrar/bindear cursores; suministrar desde el gestor institucional, distinta por ambiente y nunca versionada. |
+| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. El puerto debe definirse institucionalmente. |
+| `AP_SQL_USER`, `AP_SQL_PASSWORD` | Identidad SQL de mínimo privilegio, entregada desde custodia institucional. No usar credenciales de LOGIN. |
+| `AP_SQL_ENCRYPT`, `AP_SQL_TRUST_SERVER_CERTIFICATE` | Transporte cifrado; la confianza de certificados debe seguir la política institucional. El ejemplo exige cifrado y no confía en certificados arbitrarios. |
+
+Los valores `ap:visit:read` y `ap:visit:write` se conservan por compatibilidad en el contexto, pero no conceden funciones diferenciadas. Toda persona autenticada tiene las mismas funcionalidades. U-04 registra `owner_subject_id` al crear una visita y filtra lecturas y cambios por el `subject` verificado; `siteId` selecciona el contexto asistencial, no una ACL. Timeout, límites, TLS/certificados, conexión y secretos requieren D-01/D-02/D-08/D-09. No registrar bearer, API key, cargas, cursores ni parámetros clínicos.
+
+## API candidata
+
+Contrato fuente: [`atenciones-v1.openapi.yaml`](../aidlc-docs/construction/contracts/atenciones-v1.openapi.yaml). El contrato pasa validaciones locales y el E2E Docker; sigue siendo candidato hasta homologarlo con las rutas del gateway institucional. No existe un ambiente técnico PT.
+
+| Endpoint | Función |
+| --- | --- |
+| `POST /ap/sync/operations` | Recibe operación y sobres cifrados. Reintento de mismos bytes/ID devuelve el recibo persistido; ID reutilizado o versión desactualizada devuelve `409`. |
+| `GET /ap/visits/active?siteId=...&cursor=...` | Lista visitas activas propias del usuario para el contexto indicado; usa cursor cifrado ligado al sujeto y contexto. |
+| `GET /ap/visits/{visitId}/snapshot?siteId=...` | Recupera el snapshot cifrado exacto si el usuario autenticado es su propietario; otra cuenta recibe 404 genérico. |
+| `GET /ap/session` | Ruta preexistente de contexto AP, conservada. Su proveedor institucional también queda fail-closed hasta D-01. |
+| `GET /health/live`, `GET /health/ready` | Probes de proceso y dependencias. Readiness requiere identidad, clave de cursor y SQL con esquema presente. |
+
+Todas las rutas de negocio agregan `X-Request-Id` y `Cache-Control: no-store`. U-04 calcula SHA-256 sobre los bytes JSON recibidos para distinguir reintentos idénticos; no descifra ni escribe el cuerpo en logs. Las versiones candidatas son decimales de 64 bits y deben mapearse con el esquema institucional bajo D-09.
+
+## Persistencia y migración
+
+El adaptador SQL usa una transacción serializable y consultas parametrizadas. El evento protegido, su digest/idempotencia, versión de visita, snapshot, resumen y recibo se confirman juntos; no hay acuse previo al commit. Todas las lecturas y mutaciones filtran por el `subject` propietario. `siteId` se usa para seleccionar el contexto de los datos.
+
+El diseño original `db/migrations/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
+
+La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos de cierre y el efecto clínico explícito siguen pendientes de D-04/D-05; hasta su homologación no se implementa transición a `closed`.
+
+## Contenedor y promoción
+
+El `Dockerfile` existente conserva la imagen Node 24 con digest fijado, construcción multi-stage y usuario no privilegiado `node`. La imagen no ejecuta DDL ni incluye `.env`, certificados o secretos. Validar y promover el mismo digest de `dev` a `qas` con configuración y secretos segregados; `prd` requiere aprobaciones operativas. No existe ambiente técnico separado `pt`.
+
+Esta entrega no despliega ni habilita tráfico institucional. Siguen pendientes la homologación de identidad y certificados, el perfil de protección y permiso offline, las reglas de cierre, la verificación de la revisión y permisos SQL de `dev`, conectividad/dispositivo y operación. Las mismas estructuras y publicaciones se promueven sin variación clínica entre ambientes, manteniendo configuración y credenciales separadas.
