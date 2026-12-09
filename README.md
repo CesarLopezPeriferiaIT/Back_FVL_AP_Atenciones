@@ -68,3 +68,10 @@ La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos
 El `Dockerfile` existente conserva la imagen Node 24 con digest fijado, construcción multi-stage y usuario no privilegiado `node`. La imagen no ejecuta DDL ni incluye `.env`, certificados o secretos. Validar y promover el mismo digest de `dev` a `qas` con configuración y secretos segregados; `prd` requiere aprobaciones operativas. No existe ambiente técnico separado `pt`.
 
 Esta entrega no despliega ni habilita tráfico institucional. Siguen pendientes la homologación de identidad y certificados, el perfil de protección y permiso offline, las reglas de cierre, la verificación de la revisión y permisos SQL de `dev`, conectividad/dispositivo y operación. Las mismas estructuras y publicaciones se promueven sin variación clínica entre ambientes, manteniendo configuración y credenciales separadas.
+
+
+## Tipos de captura móvil HU-01 a HU-05
+
+Las respuestas Sí / No de AP se originan en el móvil como booleanos JSON `true` / `false`; una respuesta no diligenciada no equivale a `false`. Las listas conservan sus valores canónicos (por ejemplo, `presentacion: "Cefálica"` y `membranas: "Íntegras"`), aunque la etiqueta móvil incluya una explicación. El contrato U-04 recibe bloques protegidos opacos: preserva sus bytes y no convierte las respuestas en cadenas, números o etiquetas. Esta corrección de controles no necesita un cambio de esquema SQL ni del sobre de sincronización.
+
+La prueba HTTP `tests/http/attention.test.ts` verifica la conservación del snapshot y los tipos. `../scripts/test-ap-backend-e2e.mjs` comprueba registro/login, sincronización SQL Server, reenvío idempotente, aislamiento por usuario y recuperación de campos booleanos y listas con datos de prueba. El perfil de protección de producción no se define por los fixtures de esas pruebas.
