@@ -1,3 +1,9 @@
+/**
+ * Ports between the attention use cases and their storage, cursor and identity adapters.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import type { AttentionOperation } from "../domain/attention-operation.js";
 import type { OperationReceipt } from "../domain/operation-receipt.js";
 import type { ActiveVisitItem, VisitRecord } from "../domain/visit.js";

@@ -1,3 +1,9 @@
+/**
+ * Routes that list active visits and return visit snapshots.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { Router } from "express";
 import { listActiveVisits } from "../application/list-active-visits.js";
 import { getVisitSnapshot } from "../application/get-visit-snapshot.js";

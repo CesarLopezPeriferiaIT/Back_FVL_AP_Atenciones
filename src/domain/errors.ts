@@ -1,3 +1,10 @@
+/**
+ * Domain error codes and factories for the attention service.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
+
 export type DomainErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"

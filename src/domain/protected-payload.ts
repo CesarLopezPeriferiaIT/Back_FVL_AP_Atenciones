@@ -1,3 +1,10 @@
+/**
+ * Serialization rules for the protected payload, snapshot and summary of a visit.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
+
 export interface ProtectedPayload {
   readonly profile: string;
   readonly mediaType: string;

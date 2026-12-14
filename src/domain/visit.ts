@@ -1,3 +1,9 @@
+/**
+ * Visit record and active visit list entities.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import type { ProtectedPayload } from "./protected-payload.js";
 
 export type VisitStatus = "active" | "closed";

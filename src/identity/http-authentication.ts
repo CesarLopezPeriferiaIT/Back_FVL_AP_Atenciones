@@ -1,3 +1,9 @@
+/**
+ * Authentication of HTTP requests with bearer token and installation API key.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import type { Request } from "express";
 import { AttentionError } from "../domain/errors.js";
 import { validateWithinDeadline, type IdentityPort } from "./identity-port.js";

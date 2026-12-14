@@ -1,3 +1,10 @@
+/**
+ * Monotonic server version helpers for visits.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
+
 const MAX_SQL_BIGINT = 9_223_372_036_854_775_807n;
 const versionPattern = /^(0|[1-9][0-9]*)$/;
 

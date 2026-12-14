@@ -1,3 +1,9 @@
+/**
+ * Fetch client with mutual TLS for calls to the authorization facade.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { readFileSync } from "node:fs";
 import { request as httpsRequest, Agent } from "node:https";
 

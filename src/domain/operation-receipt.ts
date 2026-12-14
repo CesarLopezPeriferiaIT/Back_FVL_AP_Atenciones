@@ -1,3 +1,10 @@
+/**
+ * Receipt entity returned after an operation is applied.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
+
 export interface OperationReceipt {
   readonly operationId: string;
   readonly visitId: string;

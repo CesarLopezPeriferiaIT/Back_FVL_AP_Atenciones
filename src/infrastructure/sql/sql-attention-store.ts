@@ -1,3 +1,9 @@
+/**
+ * SQL Server store for attention operations, receipts and visit snapshots.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { randomUUID } from "node:crypto";
 import sql from "mssql";
 import type { AttentionStore, CursorPosition } from "../../application/ports.js";

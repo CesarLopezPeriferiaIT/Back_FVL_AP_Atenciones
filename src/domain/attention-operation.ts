@@ -1,3 +1,9 @@
+/**
+ * Attention operation entity received from the mobile app.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import type { ProtectedPayload } from "./protected-payload.js";
 
 export interface AttentionOperation {

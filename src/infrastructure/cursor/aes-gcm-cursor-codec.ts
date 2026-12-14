@@ -1,3 +1,9 @@
+/**
+ * AES-GCM codec for opaque pagination cursors.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { CursorPort, CursorPosition } from "../../application/ports.js";
 import { isUuidValue } from "../../contracts/attention-operation.js";

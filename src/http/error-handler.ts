@@ -1,3 +1,9 @@
+/**
+ * HTTP error middleware that maps failures to the message, error, code, data structure.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import type { ErrorRequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 import { AttentionError } from "../domain/errors.js";

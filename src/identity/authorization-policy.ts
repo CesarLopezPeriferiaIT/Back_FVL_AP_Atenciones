@@ -1,3 +1,9 @@
+/**
+ * Capabilities and authorization rules for AP session and attention access.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createHash } from "node:crypto";
 import type { VerifiedSession } from "./identity-port.js";
 

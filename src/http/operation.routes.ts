@@ -1,3 +1,9 @@
+/**
+ * Routes that receive visit operations from the mobile sync queue.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { Router } from "express";
 import { submitAttentionOperation } from "../application/submit-attention-operation.js";
 import { isUuidValue, validateAttentionOperation } from "../contracts/attention-operation.js";

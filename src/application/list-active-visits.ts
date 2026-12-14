@@ -1,3 +1,9 @@
+/**
+ * Use case that lists the caller's active visits with cursor pagination.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createHash } from "node:crypto";
 import { AttentionError } from "../domain/errors.js";
 import type { ActiveVisitItem } from "../domain/visit.js";

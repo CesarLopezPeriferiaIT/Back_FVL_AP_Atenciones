@@ -1,3 +1,9 @@
+/**
+ * Issuer of signed offline permits for the mobile app.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { ApSessionContext } from "./authorization-policy.js";

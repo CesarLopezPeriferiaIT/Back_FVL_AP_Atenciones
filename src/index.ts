@@ -1,3 +1,9 @@
+/**
+ * Entry point that reads the configuration and starts the AP attention service.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createApp } from "./app.js";
 import { UnavailableAttentionStore } from "./application/unavailable-attention-store.js";
 import { createCursorCodec } from "./infrastructure/cursor/aes-gcm-cursor-codec.js";

@@ -1,3 +1,9 @@
+/**
+ * Use case that returns the protected snapshot of a visit owned by the caller.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { AttentionError } from "../domain/errors.js";
 import type { VerifiedSession } from "../identity/identity-port.js";
 import { hasValidSessionContext } from "../identity/authorization-policy.js";

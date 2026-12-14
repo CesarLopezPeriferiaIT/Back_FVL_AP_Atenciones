@@ -1,3 +1,9 @@
+/**
+ * JSON schema validation for incoming attention operation envelopes.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { type AnySchema } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { AttentionOperation } from "../domain/attention-operation.js";

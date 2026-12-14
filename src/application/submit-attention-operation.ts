@@ -1,3 +1,9 @@
+/**
+ * Use case that applies an opaque visit operation idempotently and returns its receipt.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { createHash } from "node:crypto";
 import type { AttentionOperation } from "../domain/attention-operation.js";
 import { AttentionError } from "../domain/errors.js";

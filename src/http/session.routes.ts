@@ -1,3 +1,9 @@
+/**
+ * Routes that expose the AP session context and the offline permit.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { resolveSessionContext } from "../identity/authorization-policy.js";

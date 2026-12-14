@@ -1,3 +1,9 @@
+/**
+ * Express application for the AP attention service: health checks, JSON limits and routes.
+ *
+ * @author Jhon E. Perez Y. <jhonperez@cbit-online.com>
+ * @version 1.0.0
+ */
 import express, { type Express } from "express";
 import type { Request } from "express";
 import { createOperationRoutes } from "./http/operation.routes.js";
