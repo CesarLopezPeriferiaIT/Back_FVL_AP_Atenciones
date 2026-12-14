@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guía de consumo de la API de atenciones AP</title>
+    <style>
+      body {
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+        color: #17212c;
+        margin: auto;
+        max-width: 78rem;
+        padding: 2rem;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #064e70;
+        line-height: 1.2;
+      }
+      section {
+        margin-block: 2rem;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-block: 1rem;
+      }
+      caption {
+        text-align: left;
+        font-weight: bold;
+      }
+      th,
+      td {
+        border: 1px solid #788892;
+        padding: 0.5rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #e5f1f5;
+      }
+      code,
+      pre {
+        font-family: ui-monospace, monospace;
+      }
+      code {
+        color: #713100;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        background: #eef3f5;
+        border-left: 4px solid #075c7d;
+        overflow: auto;
+        padding: 1rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      pre code {
+        color: #14354a;
+      }
+      @media print {
+        body {
+          max-width: none;
+          padding: 0;
+        }
+        pre {
+          white-space: pre-wrap;
+        }
+        section,
+        table {
+          break-inside: avoid;
+        }
+      }
+    </style>
+
+  </head>
+  <body>
+    <header>
+      <h1>Microservicio de atenciones AP</h1>
+      <p>Fundación Valle del Lili · Guía técnica de consumo · API v1 · Atención al parto (AP)</p>
+      <p>
+        Ambientes: desarrollo (<code>dev</code>), calidad (<code>qas</code>) y producción
+        (<code>prd</code>). El consumidor usa el prefijo <code>/backend/{ambiente}/v{version}/</code>,
+        por ejemplo <code>/backend/dev/v1</code>. El servicio expone sus rutas bajo <code>/ap</code> y el gateway agrega el prefijo, por ejemplo <code>/backend/dev/v1/ap/session</code>. Las rutas de diagnóstico <code>/health/live</code> y <code>/health/ready</code> no llevan prefijo.
+      </p>
+      <p>
+        Cliente previsto: la aplicación móvil AP (React Native + Expo), sin BFF. La identidad del
+        usuario y de la instalación la valida el microservicio de login a través de su fachada de
+        autorización interna, con TLS mutuo. Las decisiones institucionales pendientes
+        (D-01, D-02, D-04, D-06, D-08, D-09) están marcadas donde aplican.
+      </p>
+      <p>Responsabilidad: recibir de la app las operaciones de la visita (registro, partograma, hechos clínicos, protocolos y cierre) cifradas, guardarlas en SQL Server de forma idempotente y devolver el acuse que confirma cada una, incluido el cierre (<code>VISIT_CLOSED</code>).</p>
+    </header>
+    <main>
+      <section>
+        <h2>Formato de respuesta</h2>
+        <p>Toda respuesta JSON usa la estructura <code>message, error, code, data</code>: <code>message</code> es el texto legible en español; <code>error</code> es <code>false</code> en éxito y <code>true</code> en error; <code>code</code> es <code>OK</code> en éxito o un código estable en mayúsculas en error; <code>data</code> contiene el resultado o <code>null</code>.</p>
+        <pre><code>{&quot;message&quot;:&quot;Operación confirmada&quot;,&quot;error&quot;:false,&quot;code&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;operationId&quot;:&quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot;,&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;status&quot;:&quot;APPLIED&quot;,&quot;receiptId&quot;:&quot;5b8d3f2e-4c1a-4e8b-9d6f-2a7c1e0b3f44&quot;,&quot;acknowledgedAt&quot;:&quot;2026-12-14T15:00:01.120Z&quot;,&quot;serverVersion&quot;:&quot;4&quot;}}</code></pre>
+        <p>Diferencia con el microservicio de login: allí <code>error</code> es un objeto y <code>code</code> el estado HTTP numérico. Unificar el contrato es una decisión pendiente con Informática; esta guía documenta el comportamiento vigente.</p>
+      </section>
+      <section>
+        <h2>Autenticación y convenciones</h2>
+        <h3>API Key de la instalación</h3>
+        <p>Envíe en cada ruta protegida la cabecera <code>X-API-Key</code> con la clave individual que entregó <code>POST /backend/{ambiente}/v1/installations/register</code> del microservicio de login. Sin clave, o con espacios o comas, la respuesta es 403.</p>
+        <h3>Token de acceso del usuario</h3>
+        <p>Envíe <code>Authorization: Bearer &lt;token&gt;</code>, emitido por el login con código. El servicio no valida el token por sí mismo: lo consulta, junto con la clave, en la fachada de autorización del login y aplica las capacidades del contexto AP.</p>
+        <p>Las rutas están en inglés con guiones medios; las fechas son ISO 8601 en UTC y los identificadores son UUID. Las respuestas con datos llevan <code>Cache-Control: no-store</code>. Use HTTPS (TLS 1.2 o superior) en los ambientes desplegados. Las respuestas incluyen <code>X-Request-Id</code>; en la cola de sincronización puede enviarse <code>X-Correlation-ID</code> (UUID) para correlacionar.</p>
+      </section>
+      <section>
+        <h2>Catálogo de endpoints</h2>
+        <section>
+          <h3>GET /health/live</h3>
+          <p>Pública; sin cabeceras. Indica que el proceso está vivo. Se usa en el healthcheck de Docker; no lleva prefijo.</p>
+          <pre><code>GET /health/live HTTP/1.1
+
+HTTP/1.1 200 OK
+{&quot;status&quot;:&quot;UP&quot;}</code></pre>
+          <p>Errores: ninguno.</p>
+        </section>
+        <section>
+          <h3>GET /health/ready</h3>
+          <p>Pública; sin cabeceras. Indica si la identidad, el cursor y SQL Server están listos. No lleva prefijo.</p>
+          <pre><code>GET /health/ready HTTP/1.1
+
+HTTP/1.1 200 OK
+{&quot;status&quot;:&quot;READY&quot;}</code></pre>
+          <p>Errores: 503 con <code>{"status":"NOT_READY"}</code> si falta alguna dependencia.</p>
+        </section>
+        <section>
+          <h3>GET /backend/dev/v1/ap/session</h3>
+          <p>Cabeceras <code>X-API-Key</code> y <code>Authorization</code>. Devuelve el contexto AP de la sesión: sujeto, sede activa, capacidades y <code>scopeHash</code>. Si está configurada la firma offline, añade <code>offlinePermit</code>, un permiso Ed25519 de 24 horas que la app verifica para trabajar sin conexión.</p>
+          <pre><code>GET /backend/dev/v1/ap/session HTTP/1.1
+X-API-Key: CLAVE_EJEMPLO
+Authorization: Bearer TOKEN_EJEMPLO
+
+HTTP/1.1 200 OK
+Cache-Control: no-store
+{&quot;message&quot;:&quot;Contexto AP disponible&quot;,&quot;error&quot;:false,&quot;code&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;subject&quot;:&quot;123e4567-e89b-12d3-a456-426614174000&quot;,&quot;siteId&quot;:&quot;fvl-cali&quot;,&quot;capabilities&quot;:[&quot;ap:session:read&quot;,&quot;ap:visit:read&quot;,&quot;ap:visit:write&quot;,&quot;ap:sync:read&quot;,&quot;ap:sync:write&quot;,&quot;ap:rules:read&quot;,&quot;ap:content:read&quot;],&quot;scopeHash&quot;:&quot;HEX_SHA256&quot;,&quot;compatibility&quot;:{&quot;sessionContractVersion&quot;:1},&quot;offlinePermit&quot;:{&quot;keyId&quot;:&quot;ap-dev-permit&quot;,&quot;issuedAt&quot;:1797260400000,&quot;expiresAt&quot;:1797346800000,&quot;signature&quot;:&quot;HEX_ED25519&quot;}}}</code></pre>
+          <p>Errores: <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN</code> o <code>INSTALLATION_KEY_REVOKED</code> (403), <code>SERVICE_UNAVAILABLE</code> (503).</p>
+        </section>
+        <section>
+          <h3>POST /backend/dev/v1/ap/sync/operations</h3>
+          <p>Cabeceras <code>X-API-Key</code>, <code>Authorization</code> y <code>Content-Type: application/json</code>. Recibe una operación de la cola móvil. El contenido clínico viaja cifrado en <code>protectedPayload</code>, <code>protectedSnapshot</code> (copia acumulada de la visita) y <code>protectedSummary</code>; el servicio no lo interpreta. Campos obligatorios: <code>schemaVersion</code> = <code>1.0</code>, <code>operationId</code> y <code>visitId</code> UUID, <code>episodeId</code> (1–128), <code>eventType</code> (1–64, por ejemplo <code>AP_FACT_RECORDED</code> o <code>VISIT_CLOSED</code>), <code>capturedAt</code> ISO 8601, <code>baseServerVersion</code> (null para crear), <code>resourceVersions.ruleSetId</code>. Tamaño máximo: <code>AP_MAX_OPERATION_BYTES</code> (1 MiB por defecto). Es idempotente: reenviar los mismos bytes devuelve el mismo acuse.</p>
+          <pre><code>POST /backend/dev/v1/ap/sync/operations HTTP/1.1
+X-API-Key: CLAVE_EJEMPLO
+Authorization: Bearer TOKEN_EJEMPLO
+Content-Type: application/json
+
+{&quot;schemaVersion&quot;:&quot;1.0&quot;,&quot;operationId&quot;:&quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot;,&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;episodeId&quot;:&quot;episodio-01&quot;,&quot;eventType&quot;:&quot;AP_FACT_RECORDED&quot;,&quot;capturedAt&quot;:&quot;2026-12-14T15:00:00Z&quot;,&quot;baseServerVersion&quot;:&quot;3&quot;,&quot;resourceVersions&quot;:{&quot;ruleSetId&quot;:&quot;AP-base-1.5.0&quot;,&quot;contentBundleId&quot;:&quot;ap-contenidos-1.5.0&quot;},&quot;protectedPayload&quot;:{&quot;profile&quot;:&quot;aes-256-gcm-device-v1&quot;,&quot;mediaType&quot;:&quot;application/octet-stream&quot;,&quot;encoding&quot;:&quot;base64&quot;,&quot;keyId&quot;:&quot;llave-dispositivo&quot;,&quot;value&quot;:&quot;BASE64...&quot;},&quot;protectedSnapshot&quot;:{&quot;profile&quot;:&quot;aes-256-gcm-device-v1&quot;,&quot;mediaType&quot;:&quot;application/octet-stream&quot;,&quot;encoding&quot;:&quot;base64&quot;,&quot;keyId&quot;:&quot;llave-dispositivo&quot;,&quot;value&quot;:&quot;BASE64...&quot;},&quot;protectedSummary&quot;:{&quot;profile&quot;:&quot;aes-256-gcm-device-v1&quot;,&quot;mediaType&quot;:&quot;application/octet-stream&quot;,&quot;encoding&quot;:&quot;base64&quot;,&quot;keyId&quot;:&quot;llave-dispositivo&quot;,&quot;value&quot;:&quot;BASE64...&quot;}}
+
+HTTP/1.1 200 OK
+{&quot;message&quot;:&quot;Operación confirmada&quot;,&quot;error&quot;:false,&quot;code&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;operationId&quot;:&quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot;,&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;status&quot;:&quot;APPLIED&quot;,&quot;receiptId&quot;:&quot;5b8d3f2e-4c1a-4e8b-9d6f-2a7c1e0b3f44&quot;,&quot;acknowledgedAt&quot;:&quot;2026-12-14T15:00:01.120Z&quot;,&quot;serverVersion&quot;:&quot;4&quot;}}
+
+HTTP/1.1 409 Conflict
+{&quot;message&quot;:&quot;La versión remota cambió; conserve la operación pendiente para resolución explícita&quot;,&quot;error&quot;:true,&quot;code&quot;:&quot;VERSION_CONFLICT&quot;,&quot;data&quot;:{&quot;code&quot;:&quot;VERSION_CONFLICT&quot;,&quot;message&quot;:&quot;…&quot;,&quot;operationId&quot;:&quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot;,&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;currentServerVersion&quot;:&quot;5&quot;,&quot;correlationId&quot;:&quot;UUID&quot;}}</code></pre>
+          <p>Errores: <code>INVALID_ENVELOPE</code> o <code>INVALID_PROTECTED_PAYLOAD</code> (400), <code>OPERATION_ID_REUSED</code> o <code>VERSION_CONFLICT</code> (409), <code>OPERATION_NOT_ADMITTED</code> (422), <code>PERSISTENCE_UNAVAILABLE</code> (503, con <code>Retry-After</code>), más los comunes <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN</code> o <code>INSTALLATION_KEY_REVOKED</code> (403), <code>IDENTITY_UNAVAILABLE</code> (503).</p>
+        </section>
+        <section>
+          <h3>GET /backend/dev/v1/ap/visits/active?siteId={sede}&amp;cursor={cursor}</h3>
+          <p>Cabeceras <code>X-API-Key</code> y <code>Authorization</code>. Lista las visitas activas del usuario en la sede, paginadas (<code>AP_ACTIVE_VISITS_PAGE_SIZE</code>, 50 por defecto). <code>siteId</code> es obligatorio (máximo 64); <code>cursor</code> es opcional y opaco (máximo 1024), tomado de <code>nextCursor</code>.</p>
+          <pre><code>GET /backend/dev/v1/ap/visits/active?siteId=fvl-cali HTTP/1.1
+X-API-Key: CLAVE_EJEMPLO
+Authorization: Bearer TOKEN_EJEMPLO
+
+HTTP/1.1 200 OK
+{&quot;message&quot;:&quot;Visitas activas disponibles&quot;,&quot;error&quot;:false,&quot;code&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;items&quot;:[{&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;serverVersion&quot;:&quot;4&quot;,&quot;updatedAt&quot;:&quot;2026-12-14T15:00:01.120Z&quot;,&quot;protectedSummary&quot;:{&quot;profile&quot;:&quot;aes-256-gcm-device-v1&quot;,&quot;mediaType&quot;:&quot;application/octet-stream&quot;,&quot;encoding&quot;:&quot;base64&quot;,&quot;keyId&quot;:&quot;llave-dispositivo&quot;,&quot;value&quot;:&quot;BASE64...&quot;}}],&quot;nextCursor&quot;:null}}</code></pre>
+          <p>Errores: <code>INVALID_ENVELOPE</code> (400), <code>INTEGRATION_UNAVAILABLE</code> (503), más los comunes.</p>
+        </section>
+        <section>
+          <h3>GET /backend/dev/v1/ap/visits/{visitId}/snapshot?siteId={sede}</h3>
+          <p>Cabeceras <code>X-API-Key</code> y <code>Authorization</code>. Devuelve la última copia cifrada de una visita del mismo usuario, para recuperarla en otro dispositivo o tras reinstalar.</p>
+          <pre><code>GET /backend/dev/v1/ap/visits/7c9e6679-7425-40de-944b-e07fc1f90ae7/snapshot?siteId=fvl-cali HTTP/1.1
+X-API-Key: CLAVE_EJEMPLO
+Authorization: Bearer TOKEN_EJEMPLO
+
+HTTP/1.1 200 OK
+{&quot;message&quot;:&quot;Snapshot protegido disponible&quot;,&quot;error&quot;:false,&quot;code&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;visitId&quot;:&quot;7c9e6679-7425-40de-944b-e07fc1f90ae7&quot;,&quot;serverVersion&quot;:&quot;4&quot;,&quot;protectedSnapshot&quot;:{&quot;profile&quot;:&quot;aes-256-gcm-device-v1&quot;,&quot;mediaType&quot;:&quot;application/octet-stream&quot;,&quot;encoding&quot;:&quot;base64&quot;,&quot;keyId&quot;:&quot;llave-dispositivo&quot;,&quot;value&quot;:&quot;BASE64...&quot;}}}</code></pre>
+          <p>Errores: <code>INVALID_ENVELOPE</code> (400), <code>RESOURCE_NOT_FOUND</code> (404; también si la visita es de otro usuario), más los comunes.</p>
+        </section>
+      </section>
+      <section>
+        <h2>Códigos de error</h2>
+        <table>
+          <caption>Códigos estables</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">HTTP</th><th scope="col">Cuándo ocurre</th></tr></thead>
+          <tbody>
+<tr><td><code>AUTH_REQUIRED</code></td><td>401</td><td>Falta el token Bearer o la fachada no lo reconoce.</td></tr>
+<tr><td><code>FORBIDDEN</code></td><td>403</td><td>Falta la API key, es inválida o la sesión no tiene contexto AP.</td></tr>
+<tr><td><code>INSTALLATION_KEY_REVOKED</code></td><td>403</td><td>La clave de la instalación fue revocada; la app debe volver a registrarse.</td></tr>
+<tr><td><code>INVALID_ENVELOPE</code></td><td>400</td><td>Cuerpo, parámetros o cursor con estructura inválida, o tamaño excedido.</td></tr>
+<tr><td><code>INVALID_PROTECTED_PAYLOAD</code></td><td>400</td><td>Algún sobre cifrado no cumple el formato.</td></tr>
+<tr><td><code>OPERATION_ID_REUSED</code></td><td>409</td><td>El mismo <code>operationId</code> llegó con otro contenido.</td></tr>
+<tr><td><code>VERSION_CONFLICT</code></td><td>409</td><td>La versión base no coincide con la vigente; la app conserva la operación para resolverla.</td></tr>
+<tr><td><code>OPERATION_NOT_ADMITTED</code></td><td>422</td><td>La visita no admite la operación (versión base, episodio o estado).</td></tr>
+<tr><td><code>RESOURCE_NOT_FOUND</code>, <code>NOT_FOUND</code></td><td>404</td><td>Visita inexistente o ajena; ruta no definida.</td></tr>
+<tr><td><code>IDENTITY_UNAVAILABLE</code>, <code>SERVICE_UNAVAILABLE</code></td><td>503</td><td>La fachada de identidad no respondió a tiempo.</td></tr>
+<tr><td><code>INTEGRATION_UNAVAILABLE</code>, <code>PERSISTENCE_UNAVAILABLE</code></td><td>503</td><td>Falta configuración institucional o SQL Server no está disponible; incluye <code>Retry-After</code>.</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h2>Variables de entorno</h2>
+        <p>Consulte <code>.env.example</code> para la plantilla completa. Los secretos, llaves y certificados se inyectan por variables de entorno y volúmenes de solo lectura; nunca se incluyen en la imagen ni en el repositorio. </p>
+        <table>
+          <caption>Configuración de operación</caption>
+          <thead><tr><th scope="col">Variable</th><th scope="col">Uso</th></tr></thead>
+          <tbody>
+<tr><td><code>AP_PORT</code></td><td>Puerto TCP del servicio (3000).</td></tr>
+<tr><td><code>AP_IDENTITY_FACADE_URL</code>, <code>AP_IDENTITY_FACADE_TRANSPORT_READY</code></td><td>Fachada de autorización del login; habilitar el transporte solo tras verificar el TLS mutuo (D-01).</td></tr>
+<tr><td><code>AP_IDENTITY_TIMEOUT_MS</code></td><td>Tiempo máximo de validación de identidad (2000 ms).</td></tr>
+<tr><td><code>AP_IDENTITY_MTLS_CERT_PATH</code>, <code>AP_IDENTITY_MTLS_KEY_PATH</code>, <code>AP_IDENTITY_MTLS_CA_PATH</code></td><td>Certificado, llave y CA del TLS mutuo (volumen de solo lectura).</td></tr>
+<tr><td><code>AP_MAX_OPERATION_BYTES</code></td><td>Tamaño máximo de una operación (1.048.576 bytes; homologar en D-08).</td></tr>
+<tr><td><code>AP_ACTIVE_VISITS_PAGE_SIZE</code></td><td>Tamaño de página de visitas activas (50).</td></tr>
+<tr><td><code>AP_CURSOR_KEY_BASE64</code></td><td>Llave AES-GCM de 32 bytes para cifrar los cursores. Secreto.</td></tr>
+<tr><td><code>AP_SQL_SERVER</code>, <code>AP_SQL_DATABASE</code>, <code>AP_SQL_PORT</code></td><td>Servidor, base y puerto de SQL Server.</td></tr>
+<tr><td><code>AP_SQL_USER</code>, <code>AP_SQL_PASSWORD</code></td><td>Usuario propio de la aplicación, sin privilegios administrativos. Secreto.</td></tr>
+<tr><td><code>AP_SQL_ENCRYPT</code>, <code>AP_SQL_TRUST_SERVER_CERTIFICATE</code></td><td>Cifrado de la conexión; fuera de local, <code>true</code> y <code>false</code>.</td></tr>
+<tr><td><code>AP_OFFLINE_SIGNING_KEY_PATH</code>, <code>AP_OFFLINE_SIGNING_KEY_ID</code>, <code>AP_OFFLINE_ENVIRONMENT</code>, <code>AP_OFFLINE_TTL_HOURS</code></td><td>Opcionales y juntas: llave Ed25519 montada, identificador, ambiente y vigencia (24 h) del permiso offline.</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h2>Ciclo completo con curl</h2>
+        <p>Requiere una API key y un token obtenidos en el microservicio de login. Sustituya los valores de ejemplo.</p>
+        <pre><code>BASE=https://{host}/backend/dev/v1/ap
+H1=&quot;X-API-Key: $API_KEY&quot;
+H2=&quot;Authorization: Bearer $TOKEN&quot;
+
+curl -s &quot;$BASE/session&quot; -H &quot;$H1&quot; -H &quot;$H2&quot;
+curl -s -X POST &quot;$BASE/sync/operations&quot; -H &quot;$H1&quot; -H &quot;$H2&quot; -H &quot;Content-Type: application/json&quot; --data @operacion.json
+curl -s &quot;$BASE/visits/active?siteId=fvl-cali&quot; -H &quot;$H1&quot; -H &quot;$H2&quot;
+curl -s &quot;$BASE/visits/$VISIT_ID/snapshot?siteId=fvl-cali&quot; -H &quot;$H1&quot; -H &quot;$H2&quot;</code></pre>
+      </section>
+
+    </main>
+  </body>
+</html>
