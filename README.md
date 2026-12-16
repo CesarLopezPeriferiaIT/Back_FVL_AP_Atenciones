@@ -35,7 +35,7 @@ El servidor escucha en `AP_PORT` (predeterminado `3000`). `/health/live` confirm
 | `AP_MAX_OPERATION_BYTES` | Límite técnico de solicitud JSON. `1048576` es provisional y debe homologarse bajo D-08. |
 | `AP_ACTIVE_VISITS_PAGE_SIZE` | Tamaño de página. `50` es provisional y debe homologarse bajo D-08. |
 | `AP_CURSOR_KEY_BASE64` | Clave AES-256-GCM codificada en Base64 para cifrar/bindear cursores; suministrar desde el gestor institucional, distinta por ambiente y nunca versionada. |
-| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. El puerto debe definirse institucionalmente. |
+| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. `AP_SQL_DATABASE` es `BD_CONTROL_PRENATAL` en todos los ambientes: LOGIN y AP comparten la base, cada uno con su usuario SQL. El puerto debe definirse institucionalmente. |
 | `AP_SQL_USER`, `AP_SQL_PASSWORD` | Identidad SQL de mínimo privilegio, entregada desde custodia institucional. No usar credenciales de LOGIN. |
 | `AP_SQL_ENCRYPT`, `AP_SQL_TRUST_SERVER_CERTIFICATE` | Transporte cifrado; la confianza de certificados debe seguir la política institucional. El ejemplo exige cifrado y no confía en certificados arbitrarios. |
 
