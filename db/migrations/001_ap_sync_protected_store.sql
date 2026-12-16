@@ -1,8 +1,11 @@
--- Apply with a migration principal against the assigned AP database after D-09 approval.
+-- Apply with a migration principal against BD_CONTROL_PRENATAL, the database that LOGIN and AP
+-- share in every environment (decision 2026-12-16, D-09). Apply the LOGIN schema first.
 -- This file is not executed by the API process.
 SET XACT_ABORT ON;
-IF DB_ID() <= 4 OR OBJECT_ID('dbo.log_session', 'U') IS NOT NULL
-    THROW 51000, 'Use a dedicated AP database.', 1;
+IF DB_NAME() <> N'BD_CONTROL_PRENATAL'
+    THROW 51000, 'Apply the AP migration on BD_CONTROL_PRENATAL.', 1;
+IF OBJECT_ID('dbo.usuario', 'U') IS NULL
+    THROW 51001, 'Apply the LOGIN schema on BD_CONTROL_PRENATAL before the AP migration.', 1;
 BEGIN TRANSACTION;
 
 IF OBJECT_ID('dbo.ap_atencion_visita', 'U') IS NULL
