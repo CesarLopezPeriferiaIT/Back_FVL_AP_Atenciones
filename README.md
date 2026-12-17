@@ -35,7 +35,7 @@ El servidor escucha en `AP_PORT` (predeterminado `3000`). `/health/live` confirm
 | `AP_MAX_OPERATION_BYTES` | Límite técnico de solicitud JSON. `1048576` es provisional y debe homologarse bajo D-08. |
 | `AP_ACTIVE_VISITS_PAGE_SIZE` | Tamaño de página. `50` es provisional y debe homologarse bajo D-08. |
 | `AP_CURSOR_KEY_BASE64` | Clave AES-256-GCM codificada en Base64 para cifrar/bindear cursores; suministrar desde el gestor institucional, distinta por ambiente y nunca versionada. |
-| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. El puerto debe definirse institucionalmente. |
+| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. `AP_SQL_DATABASE` es `BD_CONTROL_PRENATAL` en todos los ambientes: LOGIN y AP comparten la base, cada uno con su usuario SQL. El puerto debe definirse institucionalmente. |
 | `AP_SQL_USER`, `AP_SQL_PASSWORD` | Identidad SQL de mínimo privilegio, entregada desde custodia institucional. No usar credenciales de LOGIN. |
 | `AP_SQL_ENCRYPT`, `AP_SQL_TRUST_SERVER_CERTIFICATE` | Transporte cifrado; la confianza de certificados debe seguir la política institucional. El ejemplo exige cifrado y no confía en certificados arbitrarios. |
 
@@ -59,7 +59,7 @@ Todas las rutas de negocio agregan `X-Request-Id` y `Cache-Control: no-store`. U
 
 El adaptador SQL usa una transacción serializable y consultas parametrizadas. El evento protegido, su digest/idempotencia, versión de visita, snapshot, resumen y recibo se confirman juntos; no hay acuse previo al commit. Todas las lecturas y mutaciones filtran por el `subject` propietario. `siteId` se usa para seleccionar el contexto de los datos.
 
-El diseño original `db/migrations/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
+Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` del proyecto. El diseño original `db/atenciones/borradores/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/atenciones/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
 
 La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos de cierre y el efecto clínico explícito siguen pendientes de D-04/D-05; hasta su homologación no se implementa transición a `closed`.
 
