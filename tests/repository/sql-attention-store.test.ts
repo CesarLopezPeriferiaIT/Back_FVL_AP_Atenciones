@@ -153,7 +153,7 @@ class FakeRequest implements SqlRequestPort {
         episode_id: String(this.values.get("episode_id")),
         site_id: String(this.values.get("site_id")),
         owner_subject_id: String(this.values.get("owner_subject_id")),
-        status: "active",
+        status: this.values.get("visit_status") as VisitRow["status"],
         server_version: String(this.values.get("server_version")),
         updated_at: new Date(),
         protected_snapshot: String(this.values.get("protected_snapshot")),
@@ -168,6 +168,7 @@ class FakeRequest implements SqlRequestPort {
       if (row) {
         this.database.visits.set(key, {
           ...row,
+          status: this.values.get("visit_status") as VisitRow["status"],
           server_version: String(this.values.get("server_version")),
           updated_at: new Date(),
           protected_snapshot: String(this.values.get("protected_snapshot")),
@@ -279,6 +280,37 @@ test("commits visit, opaque artifacts and durable idempotency receipt together",
   const visit = await store.getVisit({ visitId, subjectId: session.subject });
   assert.equal(visit?.protectedSnapshot.value, payload.value);
   assert.equal(driver.database.visits.get(visitId)?.protected_summary, serializeProtectedPayload(payload));
+});
+
+test("closes atomically, replays the closing receipt and rejects later writes", async () => {
+  const driver = new FakeSqlDriver();
+  const store = storeFor(driver);
+  await store.submit(submitInput());
+  const closing = submitInput({
+    operation: { ...operation, operationId: "8fdc62ec-35c1-4b79-9a1d-1ed036dff9c3", baseServerVersion: "1", eventType: "VISIT_CLOSED" },
+  });
+  const receipt = await store.submit(closing);
+  assert.equal(receipt.serverVersion, "2");
+  assert.equal((await store.getVisit({ visitId, subjectId: session.subject }))?.status, "closed");
+  assert.deepEqual((await store.listActive({ subjectId: session.subject, position: null, pageSize: 20 })).items, []);
+  assert.deepEqual(await store.submit(closing), receipt);
+  await assert.rejects(store.submit(submitInput({
+    operation: { ...operation, operationId: "9fdc62ec-35c1-4b79-9a1d-1ed036dff9c4", baseServerVersion: "2" },
+  })), (error: unknown) => error instanceof AttentionError && error.code === "OPERATION_NOT_ADMITTED");
+  assert.equal(driver.database.operations.size, 2);
+});
+
+test("rolls back closure if the receipt cannot be persisted", async () => {
+  const driver = new FakeSqlDriver();
+  const store = storeFor(driver);
+  await store.submit(submitInput());
+  driver.database.failQueryContaining = "INSERT dbo.ap_atencion_operacion";
+  await assert.rejects(store.submit(submitInput({
+    operation: { ...operation, operationId: "8fdc62ec-35c1-4b79-9a1d-1ed036dff9c3", baseServerVersion: "1", eventType: "VISIT_CLOSED" },
+  })));
+  assert.equal(driver.database.visits.get(visitId)?.status, "active");
+  assert.equal(driver.database.visits.get(visitId)?.server_version, "1");
+  assert.equal(driver.database.operations.size, 1);
 });
 
 test("returns the original receipt for a retry and rejects a changed digest", async () => {

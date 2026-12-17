@@ -46,6 +46,9 @@ export class MemoryAttentionStore implements AttentionStore {
       throw new AttentionError(404, "RESOURCE_NOT_FOUND", "Visita no disponible");
     }
     const current = stored?.record;
+    if (current?.status === "closed") {
+      throw new AttentionError(422, "OPERATION_NOT_ADMITTED", "La visita no admite nuevas operaciones");
+    }
     const currentVersion = current ? parseVersion(current.serverVersion) : null;
     if (currentVersion !== parseVersion(operation.baseServerVersion)) {
       throw conflict(
@@ -71,7 +74,7 @@ export class MemoryAttentionStore implements AttentionStore {
         visitId: operation.visitId,
         episodeId: operation.episodeId,
         siteId: current?.siteId ?? input.siteId,
-        status: "active",
+        status: operation.eventType === "VISIT_CLOSED" ? "closed" : "active",
         serverVersion,
         updatedAt: now,
         protectedSnapshot: operation.protectedSnapshot,
