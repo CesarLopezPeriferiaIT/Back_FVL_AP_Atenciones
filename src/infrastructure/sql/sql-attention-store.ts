@@ -96,7 +96,7 @@ export function createMssqlDriver(client: MssqlClientPort): SqlDriverPort {
   };
 }
 
-const mssqlDriver = createMssqlDriver(sql as unknown as MssqlClientPort);
+export const mssqlDriver = createMssqlDriver(sql as unknown as MssqlClientPort);
 
 interface VisitRow {
   visit_id: string;
@@ -397,9 +397,10 @@ export class SqlAttentionStore implements AttentionStore {
   }
 }
 
-export function createSqlAttentionStore(
+/** Configuración SQL de Atenciones (AP_SQL_*); `null` si falta algún dato. */
+export function readSqlAttentionConfig(
   env: NodeJS.ProcessEnv = process.env,
-): SqlAttentionStore | null {
+): SqlAttentionStoreConfig | null {
   const { AP_SQL_SERVER, AP_SQL_DATABASE, AP_SQL_USER, AP_SQL_PASSWORD, AP_SQL_PORT } = env;
   const port = Number(AP_SQL_PORT);
   if (
@@ -413,7 +414,7 @@ export function createSqlAttentionStore(
   ) {
     return null;
   }
-  return new SqlAttentionStore({
+  return {
     server: AP_SQL_SERVER,
     database: AP_SQL_DATABASE,
     user: AP_SQL_USER,
@@ -421,5 +422,12 @@ export function createSqlAttentionStore(
     port,
     encrypt: env.AP_SQL_ENCRYPT !== "false",
     trustServerCertificate: env.AP_SQL_TRUST_SERVER_CERTIFICATE === "true",
-  });
+  };
+}
+
+export function createSqlAttentionStore(
+  env: NodeJS.ProcessEnv = process.env,
+): SqlAttentionStore | null {
+  const config = readSqlAttentionConfig(env);
+  return config ? new SqlAttentionStore(config) : null;
 }
