@@ -19,17 +19,28 @@ import {
 /** Texto estándar de corrección mientras la app no pide un motivo (G-15). */
 export const CORRECTION_REASON = "Edición del paso en la app";
 
-type Fields = Readonly<Record<string, unknown>>;
+export type Fields = Readonly<Record<string, unknown>>;
 
-interface StepPayload {
+export interface StepPayload {
   readonly episodeId: string;
   readonly openedAt: string;
   readonly screenId: string;
   readonly fields: Fields;
   readonly ruleSetId: string;
+  /** Conducta del motor para el paso (desde HU-06; las operaciones anteriores no la traen). */
+  readonly guidance?: unknown;
+  /** Alertas del motor con código y nivel (desde HU-06). */
+  readonly alerts?: unknown;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+/** Traduce los campos de una pantalla a los eventos de `mat_*`. */
+export type StepTranslator = (
+  source: ProjectionSource,
+  fields: Fields,
+  payload: StepPayload,
+) => ProjectedEvent[];
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 function readStepPayload(source: ProjectionSource): StepPayload {
@@ -55,13 +66,13 @@ function parseDate(value: unknown, label: string): Date {
   return parsed;
 }
 
-function optionalDate(value: unknown): Date | null {
+export function optionalDate(value: unknown): Date | null {
   if (typeof value !== "string") return null;
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-function optionalNumber(value: unknown): number | null {
+export function optionalNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
     return Number(value);
@@ -75,7 +86,7 @@ function requiredNumber(fields: Fields, name: string): number {
   return value;
 }
 
-function optionalInteger(value: unknown): number | null {
+export function optionalInteger(value: unknown): number | null {
   const number = optionalNumber(value);
   return number !== null && Number.isInteger(number) ? number : null;
 }
@@ -117,7 +128,7 @@ export function fetalCategory(value: unknown): number | null {
   return null;
 }
 
-function event(
+export function event(
   source: ProjectionSource,
   clase: ProjectedEvent["clase"],
   pantalla: string,
@@ -244,7 +255,8 @@ function fetalWellbeingEvents(source: ProjectionSource, fields: Fields): Project
   ];
 }
 
-const STEP_TRANSLATORS: Readonly<Record<string, (source: ProjectionSource, fields: Fields) => ProjectedEvent[]>> = {
+/** Pantallas de HU-01 a HU-05; las ramas siguientes suman las suyas (ver `translator.ts`). */
+export const HU01_05_STEPS: Readonly<Record<string, StepTranslator>> = {
   "P-01": eligibilityEvents,
   "P-02": admissionEvents,
   "P-03": vitalSignsEvents,
@@ -297,7 +309,7 @@ function lifecycle(
       };
     }
     default:
-      throw new ProjectionMappingError(`Evento ${source.eventType} sin traductor en HU-01 a HU-05`);
+      throw new ProjectionMappingError(`Evento ${source.eventType} sin traductor todavía`);
   }
 }
 
@@ -308,7 +320,10 @@ function currentScreen(source: ProjectionSource, fallback: string): string | nul
 }
 
 /** Traduce una operación recibida al plan de escritura en las tablas `mat_*`. */
-export function translateHu01To05(source: ProjectionSource): ProjectionPlan {
+export function translateHu01To05(
+  source: ProjectionSource,
+  steps: Readonly<Record<string, StepTranslator>> = HU01_05_STEPS,
+): ProjectionPlan {
   const payload = readStepPayload(source);
   if (!isUuid(source.subjectId)) {
     throw new ProjectionMappingError("El usuario de la sesión no es un UUID de usuario");
@@ -325,11 +340,11 @@ export function translateHu01To05(source: ProjectionSource): ProjectionPlan {
   let estados: ProjectedState[] = [];
   let cierre: ProjectionPlan["cierre"] = null;
   if (source.eventType === "AP_STEP_SAVED" || source.eventType === "CREATE_VISIT" || source.eventType === "RECORD_EVENTS") {
-    const translate = STEP_TRANSLATORS[payload.screenId];
+    const translate = steps[payload.screenId];
     if (!translate) {
-      throw new ProjectionMappingError(`Pantalla ${payload.screenId} fuera del alcance HU-01 a HU-05`);
+      throw new ProjectionMappingError(`Pantalla ${payload.screenId} sin traductor todavía`);
     }
-    eventos = translate(source, payload.fields);
+    eventos = translate(source, payload.fields, payload);
   } else {
     ({ estados, cierre } = lifecycle(source, payload.fields));
   }
