@@ -6,7 +6,7 @@
  * Lo que no se puede guardar queda como intento fallido en `mat_auditoria`, con el motivo en el
  * log del servicio, y se reintenta más tarde.
  */
-import { translateHu01To05 } from "./hu01-05-translator.js";
+import { translateOperation } from "./translator.js";
 import {
   type ProjectionPlan,
   type ProjectionSource,
@@ -94,7 +94,7 @@ export class Projector {
   }
 
   private async process(): Promise<ProjectionRunResult> {
-    const translate = this.options.translate ?? translateHu01To05;
+    const translate = this.options.translate ?? translateOperation;
     const result = { projected: 0, pendingMapping: 0, unreadable: 0, failed: 0 };
     let candidates: readonly ProjectionSource[];
     try {

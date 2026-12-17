@@ -154,7 +154,7 @@ test("estados de la visita: reanudada, pausada y cerrada con fin de visita", () 
 });
 
 test("no proyecta pantallas de otras historias, usuarios sin UUID ni contenido incompleto", () => {
-  assert.throws(() => translateHu01To05(stepSource("P-06", {})), /fuera del alcance/);
+  assert.throws(() => translateHu01To05(stepSource("P-06", {})), /sin traductor/);
   assert.throws(() => translateHu01To05(stepSource("P-01", eligibilityFields, { subjectId: "subject" })), /UUID de usuario/);
   assert.throws(() => translateHu01To05(stepSource("P-01", eligibilityFields, {}, { episodeId: "episode" })), /sin UUID/);
   assert.throws(() => translateHu01To05(stepSource("P-01", eligibilityFields, {}, { ruleSetId: "x".repeat(41) })), /reglas/);

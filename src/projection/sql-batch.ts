@@ -9,6 +9,8 @@ import { CORRECTION_REASON } from "./hu01-05-translator.js";
 
 /** Error de negocio lanzado desde el lote (municipio fuera de `catalogo_municipio`). */
 export const MUNICIPIO_NOT_IN_CATALOG = 51101;
+/** Error de negocio: un criterio de remisión no está en `mat_opcion` (falta db/atenciones/catalogos/ap_rem_v3.sql). */
+export const OPTION_NOT_IN_CATALOG = 51102;
 
 export interface SqlBatch {
   readonly statement: string;
@@ -86,6 +88,20 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
         "  END;",
       );
     }
+    (event.selecciones ?? []).forEach((selection, index) => {
+      const q = `${p}_sel${index}`;
+      params.push(
+        { name: `${q}_dominio`, type: "varchar", value: selection.dominio },
+        { name: `${q}_codigo`, type: "varchar", value: selection.codigo },
+        { name: `${q}_respuesta`, type: "bit", value: selection.respuesta },
+      );
+      lines.push(
+        `  IF NOT EXISTS (SELECT 1 FROM dbo.mat_opcion WHERE dominio = @${q}_dominio AND codigo = @${q}_codigo)`,
+        "  BEGIN;",
+        `    THROW ${OPTION_NOT_IN_CATALOG}, N'Criterio de remisión fuera de mat_opcion: ejecute db/atenciones/catalogos/ap_rem_v3.sql (G-05).', 1;`,
+        "  END;",
+      );
+    });
     lines.push(
       event.corrigeAnterior
         ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT TOP (1) id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
@@ -96,8 +112,41 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
       `            CASE WHEN @${p}_prev IS NULL THEN NULL ELSE @motivo_correccion END);`,
       `  INSERT dbo.${identifier(event.table)} (evento_id, ${columns.map((c) => c.column).join(", ")})`,
       `    VALUES (@${p}_id, ${columns.map((c) => c.param).join(", ")});`,
-      "END",
     );
+    (event.selecciones ?? []).forEach((_selection, index) => {
+      const q = `${p}_sel${index}`;
+      lines.push(
+        "  INSERT dbo.mat_seleccion (evento_id, dominio, opcion_codigo, respuesta, clase, app)",
+        `    VALUES (@${p}_id, @${q}_dominio, @${q}_codigo, @${q}_respuesta, @${p}_clase, 'AP');`,
+      );
+    });
+    (event.alertas ?? []).forEach((alert, index) => {
+      const q = `${p}_al${index}`;
+      params.push(
+        { name: `${q}_id`, type: "uuid", value: alert.id },
+        { name: `${q}_codigo`, type: "varchar", value: alert.codigo },
+        { name: `${q}_gravedad`, type: "varchar", value: alert.gravedad },
+      );
+      lines.push(
+        "  INSERT dbo.mat_alerta (id, evento_id, codigo, gravedad, visita_id)",
+        `    VALUES (@${q}_id, @${p}_id, @${q}_codigo, @${q}_gravedad, @visita_id);`,
+      );
+    });
+    (event.remisionEstados ?? []).forEach((state, index) => {
+      const q = `${p}_re${index}`;
+      params.push(
+        { name: `${q}_id`, type: "uuid", value: state.id },
+        { name: `${q}_orden`, type: "int", value: state.orden },
+        { name: `${q}_estado`, type: "varchar", value: state.estado },
+        { name: `${q}_ocurrido`, type: "datetimeoffset", value: state.ocurridoEn },
+        { name: `${q}_detalle`, type: "nvarchar", value: state.detalle },
+      );
+      lines.push(
+        "  INSERT dbo.mat_remision_estado (id, remision_id, orden, estado, ocurrido_en, usuario_id, detalle)",
+        `    VALUES (@${q}_id, @${p}_id, @${q}_orden, @${q}_estado, @${q}_ocurrido, @usuario_id, @${q}_detalle);`,
+      );
+    });
+    lines.push("END");
   });
 
   plan.estados.forEach((state, index) => {

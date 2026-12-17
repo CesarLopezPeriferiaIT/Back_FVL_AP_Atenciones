@@ -61,9 +61,9 @@ El adaptador SQL usa una transacción serializable y consultas parametrizadas. E
 
 Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` del proyecto. El diseño original `db/atenciones/borradores/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/atenciones/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
 
-La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos de cierre y el efecto clínico explícito siguen pendientes de D-04/D-05; hasta su homologación no se implementa transición a `closed`.
+El evento explícito `VISIT_CLOSED` cambia el estado de recepción a `closed` en la misma transacción que conserva la operación, la copia y el acuse. Sale de la lista activa del servidor. Reenviar la misma operación devuelve su acuse original; las operaciones nuevas sobre una visita cerrada se rechazan. Los cierres históricos se reconcilian con `db/atenciones/migrations/002_ap_closed_visit_status.sql`, fuera del repositorio, a partir de sus operaciones de cierre confirmadas. La consulta conserva el acceso del titular a la copia cerrada. La inactividad no cierra visitas.
 
-## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-05)
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-11)
 
 Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
 
@@ -72,6 +72,20 @@ Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifra
 - **Pendientes:** si una operación no se puede guardar (catálogo, dato inválido o pantalla de otra historia), queda un intento fallido en `mat_auditoria` (`accion = 'PROYECCION_PENDIENTE'`, `exito = 0`), el motivo va al log del servicio (`ap-projection-pending`) y se reintenta cada `AP_PROJECTION_RETRY_MINUTES`. Las enviadas con el perfil cifrado `device` quedan como `PROYECCION_NO_LEGIBLE` y no se reintentan.
 - **Correcciones:** editar un paso ya enviado crea un evento nuevo que apunta al anterior de la misma visita y clase (`corrige_evento_id`) con el motivo «Edición del paso en la app» (G-15).
 - **Requisitos:** permisos `db/atenciones/permisos/ap_mat_hu01_05.sql` (fuera del repositorio). Verificación: `db/atenciones/verificacion/hu01_05.sql`. Se apaga con `AP_PROJECTION_ENABLED=false`.
+
+### HU-06 a HU-11
+
+El traductor (`src/projection/translator.ts`) suma las pantallas de cada rama. En esta rama:
+
+| Pantalla | Tablas |
+| --- | --- |
+| P-06 Tamizaje | `mat_ap_tamizaje`; si un resultado falta queda pendiente (G-10: el DDL exige los dos) |
+| P-04 Evaluación ginecológica | `mat_ap_ginecologia`; borramiento como texto «70 %» (G-08); membranas sin columna (G-06) |
+| P-07 Clasificación | `mat_ap_clasificacion` con la conducta que envía la app (G-11), `mat_seleccion` con los 27 criterios de Variables clínicas v3 (G-05) |
+| P-09 Hemorragia anteparto | `mat_ap_emergencia` (HEMORRAGIA_ANTEPARTO) y `mat_remision` con destino estándar (G-22) más `mat_remision_estado` INDICADA y, con la hora de salida, TRASLADADA |
+| Alertas del motor (P-06, P-04, P-07, P-09) | `mat_alerta` con el código y el nivel que envía la app |
+
+Requisitos adicionales (fuera del repositorio): `db/atenciones/permisos/ap_mat_hu06_11.sql` y `db/atenciones/catalogos/ap_rem_v3.sql`; sin este catálogo, las clasificaciones quedan pendientes con el error 51102. Verificación: `db/atenciones/verificacion/hu06_11.sql`.
 
 ## Contenedor y promoción
 
