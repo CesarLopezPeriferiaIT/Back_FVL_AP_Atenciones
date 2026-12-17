@@ -108,7 +108,7 @@ test("proyecta lo legible y deja en la bandeja lo que no se puede guardar, con s
   const logs: Record<string, unknown>[] = [];
   store.candidates = [
     op("1", "P-01", eligibilityFields),
-    op("2", "P-06", {}),
+    op("2", "P-14", {}),
     op("3", "P-01", eligibilityFields, { protectedPayload: plainPart({}, "aes-256-gcm-device-v1") }),
     op("4", "P-02", { fecha_nacimiento: "2000-05-10", municipio: "X (99999)" }),
     op("5", "P-03", { tas: 120, tad: 80 }),
@@ -126,7 +126,7 @@ test("proyecta lo legible y deja en la bandeja lo que no se puede guardar, con s
     ["3", "NO_LEGIBLE"],
     ["4", "PENDIENTE_MAPEO"],
   ]);
-  assert.match(store.marks[0]!.reason, /fuera del alcance/);
+  assert.match(store.marks[0]!.reason, /sin traductor/);
   // El fallo de conexión no se marca: la operación sigue pendiente para la próxima pasada.
   assert.ok(!store.marks.some((mark) => mark.operationId.endsWith("5")));
   assert.deepEqual(logs.map((log) => [log.event, log.state]), [
@@ -136,7 +136,7 @@ test("proyecta lo legible y deja en la bandeja lo que no se puede guardar, con s
     ["ap-projection-run", undefined],
   ]);
   assert.equal(logs[0]!.operationId, "e1b2c3d4-0000-4000-8000-000000000002");
-  assert.match(String(logs[0]!.reason), /fuera del alcance/);
+  assert.match(String(logs[0]!.reason), /sin traductor/);
   assert.deepEqual(logs[3], { event: "ap-projection-run", projected: 1, pendingMapping: 2, unreadable: 1, failed: 1 });
 });
 

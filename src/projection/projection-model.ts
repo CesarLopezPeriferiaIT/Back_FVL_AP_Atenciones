@@ -59,7 +59,35 @@ export type EventClass =
   | "AP_ADMISION"
   | "ANTECEDENTE"
   | "SIGNOS"
-  | "MONITORIA";
+  | "MONITORIA"
+  | "AP_TAMIZAJE"
+  | "AP_GINECO"
+  | "AP_CLASIF"
+  | "AP_EMERGENCIA"
+  | "REMISION";
+
+/** Respuesta a un criterio del catálogo `mat_opcion`, guardada en `mat_seleccion`. */
+export interface ProjectedSelection {
+  readonly dominio: string;
+  readonly codigo: string;
+  readonly respuesta: boolean;
+}
+
+/** Alerta del motor asociada al evento, guardada en `mat_alerta`. */
+export interface ProjectedAlert {
+  readonly id: string;
+  readonly codigo: string;
+  readonly gravedad: string | null;
+}
+
+/** Estado de una remisión (`mat_remision_estado`); la remisión es el propio evento. */
+export interface ProjectedReferralState {
+  readonly id: string;
+  readonly orden: number;
+  readonly estado: "INDICADA" | "SOLICITADA" | "TRASLADADA" | "CANCELADA";
+  readonly ocurridoEn: Date;
+  readonly detalle: string | null;
+}
 
 export interface ProjectedEvent {
   readonly id: string;
@@ -80,6 +108,12 @@ export interface ProjectedEvent {
   readonly columns: readonly DetailColumn[];
   /** Código DANE a validar contra `catalogo_municipio` antes de insertar. */
   readonly municipioCodigo?: string | null;
+  /** Criterios de `mat_seleccion` del evento (clasificación de P-07). */
+  readonly selecciones?: readonly ProjectedSelection[];
+  /** Alertas del motor en `mat_alerta`. */
+  readonly alertas?: readonly ProjectedAlert[];
+  /** Estados de `mat_remision_estado` cuando el evento es una remisión. */
+  readonly remisionEstados?: readonly ProjectedReferralState[];
 }
 
 export type VisitState = "ABIERTA" | "PAUSADA" | "REANUDADA" | "CERRADA";

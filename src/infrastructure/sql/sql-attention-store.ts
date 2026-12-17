@@ -227,6 +227,7 @@ export class SqlAttentionStore implements AttentionStore {
         .input("site_id", this.driver.types.NVarChar(64), visitSiteId)
         .input("owner_subject_id", this.driver.types.NVarChar(128), current?.owner_subject_id ?? input.session.subject)
         .input("server_version", this.driver.types.BigInt, resultVersion)
+        .input("visit_status", this.driver.types.NVarChar(10), operation.eventType === "VISIT_CLOSED" ? "closed" : "active")
         .input("protected_snapshot", this.driver.types.NVarChar(this.driver.types.MAX), snapshot)
         .input("protected_summary", this.driver.types.NVarChar(this.driver.types.MAX), summary);
       if (!current) {
@@ -235,12 +236,12 @@ export class SqlAttentionStore implements AttentionStore {
              (visit_id, episode_id, site_id, owner_subject_id, status, server_version, updated_at,
              protected_snapshot, protected_summary)
           VALUES
-            (@visit_id, @episode_id, @site_id, @owner_subject_id, 'active', @server_version, SYSUTCDATETIME(),
+            (@visit_id, @episode_id, @site_id, @owner_subject_id, @visit_status, @server_version, SYSUTCDATETIME(),
              @protected_snapshot, @protected_summary)`);
       } else {
         await visitRequest.query(`
           UPDATE dbo.ap_atencion_visita
-          SET server_version = @server_version, updated_at = SYSUTCDATETIME(),
+          SET status = @visit_status, server_version = @server_version, updated_at = SYSUTCDATETIME(),
               protected_snapshot = @protected_snapshot,
               protected_summary = @protected_summary
           WHERE visit_id = @visit_id AND owner_subject_id = @owner_subject_id AND status = 'active'`);
