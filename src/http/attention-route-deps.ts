@@ -16,4 +16,6 @@ export interface AttentionRouteDeps {
   readonly activeVisitsPageSize: number;
   readonly identityConfigured: boolean;
   readonly identityReady?: () => Promise<boolean>;
+  /** Avisa que se guardó una operación nueva (adelanta la proyección a las tablas mat_*). */
+  readonly onOperationAccepted?: () => void;
 }

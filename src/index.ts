@@ -7,7 +7,9 @@
 import { createApp } from "./app.js";
 import { UnavailableAttentionStore } from "./application/unavailable-attention-store.js";
 import { createCursorCodec } from "./infrastructure/cursor/aes-gcm-cursor-codec.js";
-import { createSqlAttentionStore } from "./infrastructure/sql/sql-attention-store.js";
+import { createSqlAttentionStore, readSqlAttentionConfig } from "./infrastructure/sql/sql-attention-store.js";
+import { SqlProjectionStore } from "./infrastructure/sql/sql-projection-store.js";
+import { Projector } from "./projection/projector.js";
 import type { IdentityPort } from "./identity/identity-port.js";
 import { createFacadeSessionClient } from "./identity/facade-session-client.js";
 import { createMutualTlsFetch } from "./identity/mtls-fetch.js";
@@ -42,6 +44,16 @@ const positiveInteger = (value: string | undefined, fallback: number): number =>
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 const sqlStore = createSqlAttentionStore();
+// Proyección a las tablas mat_* de BD_CONTROL_PRENATAL (HU-01 a HU-05). Se apaga con AP_PROJECTION_ENABLED=false.
+const sqlConfig = readSqlAttentionConfig();
+const projector = sqlConfig && process.env.AP_PROJECTION_ENABLED !== "false"
+  ? new Projector(new SqlProjectionStore(sqlConfig), {
+      batchSize: positiveInteger(process.env.AP_PROJECTION_BATCH_SIZE, 50),
+      intervalMs: positiveInteger(process.env.AP_PROJECTION_INTERVAL_MS, 5_000),
+      retryMinutes: positiveInteger(process.env.AP_PROJECTION_RETRY_MINUTES, 15),
+      log: (event) => console.info(JSON.stringify({ component: "Atenciones", ...event })),
+    })
+  : null;
 const app = createApp({
   identity,
   issueOfflinePermit: configureOfflinePermit(process.env),
@@ -56,6 +68,7 @@ const app = createApp({
     maxOperationBytes: positiveInteger(process.env.AP_MAX_OPERATION_BYTES, 1_048_576),
     activeVisitsPageSize: positiveInteger(process.env.AP_ACTIVE_VISITS_PAGE_SIZE, 50),
     identityConfigured,
+    ...(projector ? { onOperationAccepted: () => projector.wake() } : {}),
     ...(mtlsFetch && facadeUrl ? { identityReady: async () => {
       const endpoint = new URL("authorization/session-context", facadeUrl.endsWith("/") ? facadeUrl : facadeUrl + "/");
       try {
@@ -68,4 +81,7 @@ const app = createApp({
   },
 });
 
-app.listen(port, () => console.info("Atenciones iniciado", { identityConfigured }));
+app.listen(port, () => {
+  projector?.start();
+  console.info("Atenciones iniciado", { identityConfigured, projection: projector !== null });
+});

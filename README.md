@@ -63,6 +63,16 @@ Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` d
 
 La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos de cierre y el efecto clínico explícito siguen pendientes de D-04/D-05; hasta su homologación no se implementa transición a `closed`.
 
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-05)
+
+Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
+
+- **Recepción:** no cambia. Guarda la operación en `ap_atencion_operacion` y `ap_atencion_visita` (fuente de verdad) y responde el recibo.
+- **Proyector** (`src/projection`): en segundo plano, cada `AP_PROJECTION_INTERVAL_MS` y justo después de cada recibo, toma las operaciones que aún no tienen recibo en `mat_sync_operacion` y escribe en una transacción `mat_episodio`, `mat_visita`, `mat_estado_visita`, `mat_evento`, `mat_ap_elegibilidad` (P-01), `mat_ap_admision` y `mat_antecedente_obstetrico` (P-02), `mat_signos` (P-03), `mat_monitoria_fetal` (P-05), `mat_parametro_version`, `mat_sync_operacion` y `mat_auditoria`. Los identificadores derivan del `operationId` (UUID v5): reprocesar no duplica.
+- **Pendientes:** si una operación no se puede guardar (catálogo, dato inválido o pantalla de otra historia), queda un intento fallido en `mat_auditoria` (`accion = 'PROYECCION_PENDIENTE'`, `exito = 0`), el motivo va al log del servicio (`ap-projection-pending`) y se reintenta cada `AP_PROJECTION_RETRY_MINUTES`. Las enviadas con el perfil cifrado `device` quedan como `PROYECCION_NO_LEGIBLE` y no se reintentan.
+- **Correcciones:** editar un paso ya enviado crea un evento nuevo que apunta al anterior de la misma visita y clase (`corrige_evento_id`) con el motivo «Edición del paso en la app» (G-15).
+- **Requisitos:** permisos `db/atenciones/permisos/ap_mat_hu01_05.sql` (fuera del repositorio). Verificación: `db/atenciones/verificacion/hu01_05.sql`. Se apaga con `AP_PROJECTION_ENABLED=false`.
+
 ## Contenedor y promoción
 
 El `Dockerfile` existente conserva la imagen Node 24 con digest fijado, construcción multi-stage y usuario no privilegiado `node`. La imagen no ejecuta DDL ni incluye `.env`, certificados o secretos. Validar y promover el mismo digest de `dev` a `qas` con configuración y secretos segregados; `prd` requiere aprobaciones operativas. No existe ambiente técnico separado `pt`.

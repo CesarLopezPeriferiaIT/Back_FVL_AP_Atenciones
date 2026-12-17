@@ -46,6 +46,7 @@ export function createOperationRoutes(deps: AttentionRouteDeps): Router {
         rawBody,
       });
       response.status(200).json(receiptEnvelope(receipt));
+      deps.onOperationAccepted?.();
     } catch (error) {
       next(error);
     }
