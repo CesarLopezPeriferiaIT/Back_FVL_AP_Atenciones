@@ -40,7 +40,7 @@ const record = (type: string, value: Record<string, unknown>, options: { id?: st
     revision_hecho: 1,
     parametros_version: "AP-param-1.0.0",
     ...value,
-  }, { eventType: "AP_FACT_RECORDED", protectedSnapshot: plainPart({ id: visitId, screen: "P-23", ...(options.snap ?? snapshot) }) }, { eventType: "AP_FACT_RECORDED" }));
+  }, { eventType: "AP_FACT_RECORDED", capturedAt: new Date("2026-12-18T12:00:00.000Z"), protectedSnapshot: plainPart({ id: visitId, screen: "P-23", ...(options.snap ?? snapshot) }) }, { eventType: "AP_FACT_RECORDED" }));
 const close = (fields: Record<string, unknown>) =>
   translateOperation(stepSource("P-25", { visita_cerrada: true, fecha_cierre: t0, ...fields }, { eventType: "VISIT_CLOSED" }, { eventType: "VISIT_CLOSED" }));
 
@@ -65,6 +65,12 @@ test("alumbramiento (HU-29): ligado al nacimiento vigente, con uterotónico y ho
   assert.equal(onlyDrug.eventos[0]!.id, deterministicUuid(`hecho:${visitId}:u9:1:AP_ALUMBRAMIENTO`));
   assert.throws(() => record("hora_alumbramiento", { hora: t0 }, { snap: { clinicalFacts: [] } }), /sin uterotónico/);
   assert.throws(() => record("uterotonico_alumbramiento", { uterotonico: "x" }, { snap: {} }), /no trae un nacimiento/);
+});
+
+test("el nacimiento vigente es el de la hora de la operación, no una rectificación posterior", () => {
+  const later = { clinicalFacts: [...snapshot.clinicalFacts, { ...fact("n2", "nacimiento", 3, { logrado: true }), recordedAt: "2026-12-18T15:00:00.000Z" }] };
+  const plan = record("control_posparto", { tono: "Blando" }, { snap: later });
+  assert.equal(columns(plan).nacimiento_id, birthEvent);
 });
 
 test("control posparto (HU-30): tono, presión, dolor, sangrado y lactancia", () => {

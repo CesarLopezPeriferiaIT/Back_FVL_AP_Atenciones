@@ -221,9 +221,13 @@ function resuscitationProtocol(source: ProjectionSource, at: Date): { readonly i
   return protocol;
 }
 
-/** Monitoría a partir de la última toma del partograma (HU-26), para la reanimación (HU-27). */
+/**
+ * Monitoría a partir de la última toma del partograma (HU-26) registrada hasta la hora de la reanimación
+ * (HU-27). La foto que usa el proyector es la más reciente de la visita: sin este límite, una toma posterior
+ * cambiaría la monitoría de una reanimación anterior (hallazgo de la prueba E2E del 2026-12-18).
+ */
 function monitoring(source: ProjectionSource, id: string, sucedidoEn: Date): ProjectedEvent {
-  const take = snapshotOf(source).entries.at(-1)?.fields ?? {};
+  const take = snapshotOf(source).entries.filter((entry) => entry.capturedAt.getTime() <= sucedidoEn.getTime()).at(-1)?.fields ?? {};
   const desaceleraciones = catalogCode(take.desaceleraciones);
   return {
     ...event(source, "MONITORIA", "P-21", sucedidoEn, "mat_monitoria_fetal", true, [

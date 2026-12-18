@@ -89,13 +89,19 @@ function yesNo(value: unknown): boolean | null {
   return null;
 }
 
-/** Último hecho vigente de un tipo en la foto de la visita. */
+/**
+ * Último hecho vigente de un tipo en la foto de la visita, tal como estaba al registrar la operación: la foto
+ * que usa el proyector es la más reciente, así que se ignoran las revisiones registradas después
+ * (hallazgo de la prueba E2E del 2026-12-18).
+ */
 function latestFactOf(source: ProjectionSource, type: string, accept: (value: Fields) => boolean = () => true): Pick<Fact, "id" | "revision"> | null {
   const snapshot = tryReadPlainPart(source.protectedSnapshot);
   const facts = isRecord(snapshot) && Array.isArray(snapshot.clinicalFacts) ? snapshot.clinicalFacts : [];
   const latest = new Map<string, { id: string; revision: number; at: number; value: Fields }>();
   for (const item of facts) {
     if (!isRecord(item) || item.type !== type || typeof item.id !== "string") continue;
+    const recordedAt = optionalDate(item.recordedAt);
+    if (recordedAt && recordedAt.getTime() > source.capturedAt.getTime()) continue;
     const revision = optionalInteger(item.revision) ?? 1;
     const at = optionalDate(item.clinicalAt)?.getTime() ?? 0;
     const previous = latest.get(item.id);

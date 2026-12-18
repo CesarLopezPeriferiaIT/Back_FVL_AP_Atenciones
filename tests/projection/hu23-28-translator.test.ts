@@ -145,6 +145,16 @@ test("reanimación: inicio con monitoría de la última toma y reevaluación que
   assert.deepEqual(translateOperation(stepSource("P-22", { protocolo_id: "p", protocolo_tipo: "prolapso" }, { eventType: "AP_PROTOCOL_STARTED" }, { eventType: "AP_PROTOCOL_STARTED" })).eventos, []);
   assert.throws(() => translateOperation(stepSource("P-21", { protocolo_tipo: "reanimacion_fetal" }, { eventType: "AP_PROTOCOL_STARTED" }, { eventType: "AP_PROTOCOL_STARTED" })), /sin identificador/);
   assert.throws(() => record("reevaluacion_reanimacion", { fallo: false }, { snap: { protocols: [] } }), /sin protocolo/);
+  // Una toma posterior a la reanimación no cambia su monitoría (la foto del proyector es la más reciente).
+  const later = { ...snapshot, partogram: { ...snapshot.partogram, entries: [...snapshot.partogram.entries, take("t3", "2026-12-18T10:30:00.000Z", 1, { fcf: 118, variabilidad: "Mínima", desaceleraciones: "Variables" })] } };
+  const laterStart = translateOperation(stepSource("P-21", {
+    protocolo_id: "rea-1", protocolo_tipo: "reanimacion_fetal", protocolo_inicio: "2026-12-18T09:40:00.000Z",
+  }, { eventType: "AP_PROTOCOL_STARTED", protectedSnapshot: plainPart({ id: visitId, screen: "P-21", ...later }) }, { eventType: "AP_PROTOCOL_STARTED" }));
+  assert.deepEqual(columns(laterStart, 0), { fcf_lpm: 98, variabilidad: "AUSENTE", desaceleraciones: "TARDIAS" });
+  const beforeAnyTake = translateOperation(stepSource("P-21", {
+    protocolo_id: "rea-0", protocolo_tipo: "reanimacion_fetal", protocolo_inicio: "2026-12-18T08:00:00.000Z",
+  }, { eventType: "AP_PROTOCOL_STARTED", protectedSnapshot: plainPart({ id: visitId, screen: "P-21", ...snapshot }) }, { eventType: "AP_PROTOCOL_STARTED" }));
+  assert.deepEqual(columns(beforeAnyTake, 0), { fcf_lpm: null, variabilidad: null, desaceleraciones: null });
   const odd = record("reevaluacion_reanimacion", { fallo: false }, { snap: { partogram: { entries: [take("t", t0, 1, { desaceleraciones: "Raras" })] }, protocols: snapshot.protocols } });
   assert.equal(columns(odd, 0).desaceleraciones, null);
 });
