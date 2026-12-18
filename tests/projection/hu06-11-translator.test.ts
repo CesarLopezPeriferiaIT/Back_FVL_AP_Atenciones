@@ -27,8 +27,10 @@ const payload = (extra: Partial<StepPayload> = {}): StepPayload => ({
 });
 
 test("el traductor suma las pantallas de HU-01 a HU-05 y de HU-06 a HU-11", () => {
-  assert.deepEqual(Object.keys(PROJECTION_STEPS).sort(), ["P-01", "P-02", "P-03", "P-04", "P-05", "P-06", "P-07", "P-09"]);
-  assert.throws(() => translateOperation(stepSource("P-14", {})), /P-14 sin traductor/);
+  for (const screen of ["P-01", "P-02", "P-03", "P-04", "P-05", "P-06", "P-07", "P-09"]) {
+    assert.ok(Object.hasOwn(PROJECTION_STEPS, screen), screen);
+  }
+  assert.throws(() => translateOperation(stepSource("P-99", {})), /P-99 sin traductor/);
 });
 
 test("P-06 tamizaje → mat_ap_tamizaje con sus alertas; parcial queda pendiente (G-10)", () => {

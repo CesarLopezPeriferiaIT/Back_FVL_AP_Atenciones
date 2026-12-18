@@ -102,14 +102,25 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
         "  END;",
       );
     });
+    let motivo = "@motivo_correccion";
+    if (event.corrige) {
+      params.push(
+        { name: `${p}_corrige`, type: "uuid", value: event.corrige.eventoId },
+        { name: `${p}_motivo`, type: "nvarchar", value: event.corrige.motivo.slice(0, 250) },
+      );
+      motivo = `@${p}_motivo`;
+    }
     lines.push(
-      event.corrigeAnterior
-        ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT TOP (1) id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
-          `    WHERE visita_id = @visita_id AND clase = @${p}_clase ORDER BY recibido_en DESC, id DESC);`
-        : `  DECLARE @${p}_prev uniqueidentifier = NULL;`,
+      event.corrige
+        ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
+          `    WHERE id = @${p}_corrige AND visita_id = @visita_id AND clase = @${p}_clase);`
+        : event.corrigeAnterior
+          ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT TOP (1) id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
+            `    WHERE visita_id = @visita_id AND clase = @${p}_clase ORDER BY recibido_en DESC, id DESC);`
+          : `  DECLARE @${p}_prev uniqueidentifier = NULL;`,
       "  INSERT dbo.mat_evento (id, visita_id, app, clase, sucedido_en, usuario_id, parametro_version_id, corrige_evento_id, motivo_correccion)",
       `    VALUES (@${p}_id, @visita_id, 'AP', @${p}_clase, @${p}_sucedido, @usuario_id, @pv, @${p}_prev,`,
-      `            CASE WHEN @${p}_prev IS NULL THEN NULL ELSE @motivo_correccion END);`,
+      `            CASE WHEN @${p}_prev IS NULL THEN NULL ELSE ${motivo} END);`,
       `  INSERT dbo.${identifier(event.table)} (evento_id, ${columns.map((c) => c.column).join(", ")})`,
       `    VALUES (@${p}_id, ${columns.map((c) => c.param).join(", ")});`,
     );

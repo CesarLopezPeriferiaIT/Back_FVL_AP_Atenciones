@@ -63,7 +63,7 @@ Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` d
 
 El evento explícito `VISIT_CLOSED` cambia el estado de recepción a `closed` en la misma transacción que conserva la operación, la copia y el acuse. Sale de la lista activa del servidor. Reenviar la misma operación devuelve su acuse original; las operaciones nuevas sobre una visita cerrada se rechazan. Los cierres históricos se reconcilian con `db/atenciones/migrations/002_ap_closed_visit_status.sql`, fuera del repositorio, a partir de sus operaciones de cierre confirmadas. La consulta conserva el acceso del titular a la copia cerrada. La inactividad no cierra visitas.
 
-## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-11)
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-22)
 
 Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
 
@@ -86,6 +86,19 @@ El traductor (`src/projection/translator.ts`) suma las pantallas de cada rama. E
 | Alertas del motor (P-06, P-04, P-07, P-09) | `mat_alerta` con el código y el nivel que envía la app |
 
 Requisitos adicionales (fuera del repositorio): `db/atenciones/permisos/ap_mat_hu06_11.sql` y `db/atenciones/catalogos/ap_rem_v3.sql`; sin este catálogo, las clasificaciones quedan pendientes con el error 51102. Verificación: `db/atenciones/verificacion/hu06_11.sql`.
+
+### HU-17 a HU-22
+
+| Origen en la app | Tablas |
+| --- | --- |
+| P-04 con trabajo de parto confirmado, P-14 | `mat_ap_fase`: SIN_TRABAJO, LATENTE (< 5 cm), ACTIVA (5 a 9 cm) o EXPULSIVO (10 cm) |
+| P-15 fase latente | `mat_ap_ginecologia` (nueva dilatación) y `mat_ap_fase` |
+| P-16 Bishop (`AP_STEP_SAVED` o `AP_LABOR_STEP`) | `mat_ap_induccion` |
+| P-17 conducción (`AP_LABOR_STEP`) | `mat_ap_oxitocina`; activa solo con la velocidad registrada (G-17); contracciones de la foto de la visita |
+| `AP_PARTOGRAM_OPENED` | `mat_ap_partograma` (id derivado del partograma de la foto) y su primera toma |
+| `AP_TAKE_RECORDED` · `AP_TAKE_RECTIFIED` | `mat_ap_partograma_toma`; la rectificación corrige la revisión anterior de la misma toma con «Rectificación de la toma en la app» (G-15); membranas Íntegras → ESTABLES (G-06) |
+
+Fases, inducción, oxitocina y tomas son observaciones repetibles: no corrigen el evento anterior de su clase. Requisitos: `db/atenciones/permisos/ap_mat_hu17_22.sql`. Verificación: `db/atenciones/verificacion/hu17_22.sql`.
 
 ## Contenedor y promoción
 
