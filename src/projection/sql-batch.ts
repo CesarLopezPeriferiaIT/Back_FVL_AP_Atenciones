@@ -102,19 +102,30 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
         "  END;",
       );
     });
+    (event.opciones ?? []).forEach((option, index) => {
+      const q = `${p}_op${index}`;
+      params.push(
+        { name: `${q}_dominio`, type: "varchar", value: option.dominio },
+        { name: `${q}_codigo`, type: "varchar", value: option.codigo },
+      );
+      lines.push(
+        `  IF NOT EXISTS (SELECT 1 FROM dbo.mat_opcion WHERE dominio = @${q}_dominio AND codigo = @${q}_codigo)`,
+        "  BEGIN;",
+        `    THROW ${OPTION_NOT_IN_CATALOG}, N'Actuación fuera de mat_opcion: ejecute db/atenciones/catalogos/ap_actuaciones_hu23_28.sql.', 1;`,
+        "  END;",
+      );
+    });
     let motivo = "@motivo_correccion";
     if (event.corrige) {
-      params.push(
-        { name: `${p}_corrige`, type: "uuid", value: event.corrige.eventoId },
-        { name: `${p}_motivo`, type: "nvarchar", value: event.corrige.motivo.slice(0, 250) },
-      );
+      if (event.corrige.eventoId) params.push({ name: `${p}_corrige`, type: "uuid", value: event.corrige.eventoId });
+      params.push({ name: `${p}_motivo`, type: "nvarchar", value: event.corrige.motivo.slice(0, 250) });
       motivo = `@${p}_motivo`;
     }
     lines.push(
-      event.corrige
+      event.corrige?.eventoId
         ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
           `    WHERE id = @${p}_corrige AND visita_id = @visita_id AND clase = @${p}_clase);`
-        : event.corrigeAnterior
+        : event.corrige || event.corrigeAnterior
           ? `  DECLARE @${p}_prev uniqueidentifier = (SELECT TOP (1) id FROM dbo.mat_evento WITH (UPDLOCK, HOLDLOCK)\n` +
             `    WHERE visita_id = @visita_id AND clase = @${p}_clase ORDER BY recibido_en DESC, id DESC);`
           : `  DECLARE @${p}_prev uniqueidentifier = NULL;`,
@@ -141,6 +152,18 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
       lines.push(
         "  INSERT dbo.mat_alerta (id, evento_id, codigo, gravedad, visita_id)",
         `    VALUES (@${q}_id, @${p}_id, @${q}_codigo, @${q}_gravedad, @visita_id);`,
+      );
+    });
+    (event.recienNacidos ?? []).forEach((newborn, index) => {
+      const q = `${p}_rn${index}`;
+      params.push(
+        { name: `${q}_id`, type: "uuid", value: newborn.id },
+        { name: `${q}_ordinal`, type: "smallint", value: newborn.ordinal },
+        { name: `${q}_nacido`, type: "datetimeoffset", value: newborn.nacidoEn },
+      );
+      lines.push(
+        "  INSERT dbo.mat_recien_nacido (id, evento_id, ordinal, nacido_en, app, clase)",
+        `    VALUES (@${q}_id, @${p}_id, @${q}_ordinal, @${q}_nacido, 'AP', @${p}_clase);`,
       );
     });
     (event.remisionEstados ?? []).forEach((state, index) => {

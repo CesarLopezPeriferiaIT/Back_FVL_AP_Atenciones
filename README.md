@@ -63,7 +63,7 @@ Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` d
 
 El evento explícito `VISIT_CLOSED` cambia el estado de recepción a `closed` en la misma transacción que conserva la operación, la copia y el acuse. Sale de la lista activa del servidor. Reenviar la misma operación devuelve su acuse original; las operaciones nuevas sobre una visita cerrada se rechazan. Los cierres históricos se reconcilian con `db/atenciones/migrations/002_ap_closed_visit_status.sql`, fuera del repositorio, a partir de sus operaciones de cierre confirmadas. La consulta conserva el acceso del titular a la copia cerrada. La inactividad no cierra visitas.
 
-## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-22)
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-28)
 
 Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
 
@@ -99,6 +99,19 @@ Requisitos adicionales (fuera del repositorio): `db/atenciones/permisos/ap_mat_h
 | `AP_TAKE_RECORDED` · `AP_TAKE_RECTIFIED` | `mat_ap_partograma_toma`; la rectificación corrige la revisión anterior de la misma toma con «Rectificación de la toma en la app» (G-15); membranas Íntegras → ESTABLES (G-06) |
 
 Fases, inducción, oxitocina y tomas son observaciones repetibles: no corrigen el evento anterior de su clase. Requisitos: `db/atenciones/permisos/ap_mat_hu17_22.sql`. Verificación: `db/atenciones/verificacion/hu17_22.sql`.
+
+### HU-23 a HU-28
+
+| Origen en la app | Tablas |
+| --- | --- |
+| Hechos `amniotomia`, `analgesia`, `dinamica_adecuada` | `mat_actuacion` (AP_PARTO) |
+| `medida_expulsivo` · `medida_reanimacion` · `medida_prolapso` | `mat_actuacion` (AP_PARTO · REANIMACION_FETAL · AP_EMERGENCIA) con dosis y vía cuando la etiqueta las trae |
+| `inicio_expulsivo` · `nacimiento` | `mat_ap_fase` EXPULSIVO (`parto_logrado`); con nacimiento, `mat_ap_nacimiento` (vía NULL hasta el egreso, G-16) y `mat_recien_nacido` |
+| `decision_remision` · `decision_fallo` (traslado) | `mat_remision` con destino estándar (G-22) y motivo por origen; la detención agrega `mat_ap_fase` ACTIVA con `detencion` |
+| `AP_PROTOCOL_STARTED` (reanimación) · `reevaluacion_reanimacion` | `mat_monitoria_fetal` desde la última toma vigente y `mat_reanimacion_fetal`; cada reevaluación corrige la anterior |
+| `confirmacion_prolapso` | `mat_ap_emergencia` PROLAPSO_CORDON |
+
+Cada hecho rectificado (`AP_FACT_RECTIFIED`) corrige su revisión anterior con «Rectificación del hecho en la app» (G-15). Las actuaciones se validan contra `mat_opcion` (error 51102). Requisitos: `db/atenciones/permisos/ap_mat_hu23_28.sql` y `db/atenciones/catalogos/ap_actuaciones_hu23_28.sql`. Verificación: `db/atenciones/verificacion/hu23_28.sql`.
 
 ## Contenedor y promoción
 
