@@ -69,7 +69,17 @@ export type EventClass =
   | "AP_INDUCCION"
   | "AP_OXITOCINA"
   | "AP_PARTOGRAMA"
-  | "AP_TOMA";
+  | "AP_TOMA"
+  | "ACTUACION"
+  | "AP_NACIMIENTO"
+  | "REANIMACION_FETAL";
+
+/** Recién nacido de un evento de nacimiento (`mat_recien_nacido`). */
+export interface ProjectedNewborn {
+  readonly id: string;
+  readonly ordinal: number;
+  readonly nacidoEn: Date | null;
+}
 
 /** Respuesta a un criterio del catálogo `mat_opcion`, guardada en `mat_seleccion`. */
 export interface ProjectedSelection {
@@ -123,7 +133,11 @@ export interface ProjectedEvent {
    * Evento concreto que este corrige (por ejemplo, la revisión anterior de una toma del partograma).
    * Tiene prioridad sobre `corrigeAnterior`; si ese evento no está guardado, se inserta sin corrección.
    */
-  readonly corrige?: { readonly eventoId: string; readonly motivo: string };
+  readonly corrige?: { readonly eventoId?: string; readonly motivo: string };
+  /** Recién nacidos del evento de nacimiento. */
+  readonly recienNacidos?: readonly ProjectedNewborn[];
+  /** Opciones de `mat_opcion` que deben existir antes de insertar (actuaciones). */
+  readonly opciones?: readonly { readonly dominio: string; readonly codigo: string }[];
 }
 
 export type VisitState = "ABIERTA" | "PAUSADA" | "REANUDADA" | "CERRADA";

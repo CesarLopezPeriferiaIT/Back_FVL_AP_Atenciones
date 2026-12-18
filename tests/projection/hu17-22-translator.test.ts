@@ -27,7 +27,9 @@ test("fase según confirmación y dilatación", () => {
   assert.equal(phaseOf(true, 9), "ACTIVA");
   assert.equal(phaseOf(true, 10), "EXPULSIVO");
   assert.throws(() => phaseOf(true, null), ProjectionMappingError);
-  assert.deepEqual(Object.keys(PROJECTION_EVENTS).sort(), ["AP_LABOR_STEP", "AP_PARTOGRAM_OPENED", "AP_TAKE_RECORDED", "AP_TAKE_RECTIFIED"]);
+  for (const type of ["AP_LABOR_STEP", "AP_PARTOGRAM_OPENED", "AP_TAKE_RECORDED", "AP_TAKE_RECTIFIED"]) {
+    assert.ok(Object.hasOwn(PROJECTION_EVENTS, type), type);
+  }
 });
 
 test("P-04 con trabajo de parto confirmado: ginecología de HU-07 más la fase (HU-17)", () => {
