@@ -64,7 +64,12 @@ export type EventClass =
   | "AP_GINECO"
   | "AP_CLASIF"
   | "AP_EMERGENCIA"
-  | "REMISION";
+  | "REMISION"
+  | "AP_FASE"
+  | "AP_INDUCCION"
+  | "AP_OXITOCINA"
+  | "AP_PARTOGRAMA"
+  | "AP_TOMA";
 
 /** Respuesta a un criterio del catálogo `mat_opcion`, guardada en `mat_seleccion`. */
 export interface ProjectedSelection {
@@ -114,6 +119,11 @@ export interface ProjectedEvent {
   readonly alertas?: readonly ProjectedAlert[];
   /** Estados de `mat_remision_estado` cuando el evento es una remisión. */
   readonly remisionEstados?: readonly ProjectedReferralState[];
+  /**
+   * Evento concreto que este corrige (por ejemplo, la revisión anterior de una toma del partograma).
+   * Tiene prioridad sobre `corrigeAnterior`; si ese evento no está guardado, se inserta sin corrección.
+   */
+  readonly corrige?: { readonly eventoId: string; readonly motivo: string };
 }
 
 export type VisitState = "ABIERTA" | "PAUSADA" | "REANUDADA" | "CERRADA";

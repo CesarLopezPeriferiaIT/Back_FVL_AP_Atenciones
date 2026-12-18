@@ -108,7 +108,7 @@ test("proyecta lo legible y deja en la bandeja lo que no se puede guardar, con s
   const logs: Record<string, unknown>[] = [];
   store.candidates = [
     op("1", "P-01", eligibilityFields),
-    op("2", "P-14", {}),
+    op("2", "P-99", {}),
     op("3", "P-01", eligibilityFields, { protectedPayload: plainPart({}, "aes-256-gcm-device-v1") }),
     op("4", "P-02", { fecha_nacimiento: "2000-05-10", municipio: "X (99999)" }),
     op("5", "P-03", { tas: 120, tad: 80 }),

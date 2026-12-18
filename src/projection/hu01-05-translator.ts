@@ -323,6 +323,8 @@ function currentScreen(source: ProjectionSource, fallback: string): string | nul
 export function translateHu01To05(
   source: ProjectionSource,
   steps: Readonly<Record<string, StepTranslator>> = HU01_05_STEPS,
+  /** Tipos de evento propios de otras ramas (partograma, trabajo de parto, ...). */
+  events: Readonly<Record<string, StepTranslator>> = {},
 ): ProjectionPlan {
   const payload = readStepPayload(source);
   if (!isUuid(source.subjectId)) {
@@ -339,7 +341,10 @@ export function translateHu01To05(
   let eventos: ProjectedEvent[] = [];
   let estados: ProjectedState[] = [];
   let cierre: ProjectionPlan["cierre"] = null;
-  if (source.eventType === "AP_STEP_SAVED" || source.eventType === "CREATE_VISIT" || source.eventType === "RECORD_EVENTS") {
+  const eventTranslator = events[source.eventType];
+  if (eventTranslator) {
+    eventos = eventTranslator(source, payload.fields, payload);
+  } else if (source.eventType === "AP_STEP_SAVED" || source.eventType === "CREATE_VISIT" || source.eventType === "RECORD_EVENTS") {
     const translate = steps[payload.screenId];
     if (!translate) {
       throw new ProjectionMappingError(`Pantalla ${payload.screenId} sin traductor todavía`);
