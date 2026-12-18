@@ -154,6 +154,18 @@ export function buildProjectionBatch(plan: ProjectionPlan): SqlBatch {
         `    VALUES (@${q}_id, @${p}_id, @${q}_codigo, @${q}_gravedad, @visita_id);`,
       );
     });
+    (event.categoriasMetodo ?? []).forEach((category, index) => {
+      const q = `${p}_cm${index}`;
+      params.push(
+        { name: `${q}_metodo`, type: "varchar", value: category.metodo },
+        { name: `${q}_categoria`, type: "tinyint", value: category.categoria },
+        { name: `${q}_razon`, type: "nvarchar", value: category.razon },
+      );
+      lines.push(
+        "  INSERT dbo.mat_ap_categoria_metodo (evaluacion_id, metodo, categoria, razon)",
+        `    VALUES (@${p}_id, @${q}_metodo, @${q}_categoria, @${q}_razon);`,
+      );
+    });
     (event.recienNacidos ?? []).forEach((newborn, index) => {
       const q = `${p}_rn${index}`;
       params.push(

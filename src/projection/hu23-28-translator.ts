@@ -40,7 +40,7 @@ export const FACT_CORRECTION_REASON = "Rectificación del hecho en la app";
 export const REASSESSMENT_REASON = "Reevaluación de la reanimación fetal";
 
 /** Medida de la app → dominio y código de `mat_opcion`, con su dosis si la etiqueta la trae. */
-interface Measure {
+export interface Measure {
   readonly dominio: string;
   readonly codigo: string;
   readonly dosis?: number;
@@ -90,7 +90,7 @@ function optionalBoolean(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null;
 }
 
-interface Fact {
+export interface Fact {
   readonly id: string;
   readonly type: string;
   readonly revision: number;
@@ -100,7 +100,7 @@ interface Fact {
   readonly screen: string;
 }
 
-function factOf(source: ProjectionSource, fields: Fields, screen: string): Fact {
+export function factOf(source: ProjectionSource, fields: Fields, screen: string): Fact {
   const id = typeof fields.hecho_id === "string" && fields.hecho_id !== "" ? fields.hecho_id : null;
   const type = typeof fields.hecho_tipo === "string" ? fields.hecho_tipo : null;
   if (!id || !type) throw new ProjectionMappingError("Hecho clínico sin identificador o sin tipo");
@@ -114,12 +114,12 @@ function factOf(source: ProjectionSource, fields: Fields, screen: string): Fact 
   };
 }
 
-function factEventId(source: ProjectionSource, fact: Fact, clase: EventClass, revision = fact.revision): string {
+export function factEventId(source: ProjectionSource, fact: Pick<Fact, "id" | "revision">, clase: EventClass, revision = fact.revision): string {
   return deterministicUuid(`hecho:${source.visitId.toLowerCase()}:${fact.id}:${revision}:${clase}`);
 }
 
 /** Evento de un hecho; la revisión 2 o posterior corrige la anterior del mismo hecho y clase. */
-function factEvent(
+export function factEvent(
   source: ProjectionSource,
   fact: Fact,
   clase: EventClass,
@@ -135,7 +135,7 @@ function factEvent(
     : withId;
 }
 
-function actuation(source: ProjectionSource, fact: Fact, measure: Measure, realizada: boolean, detalle: string): ProjectedEvent {
+export function actuation(source: ProjectionSource, fact: Fact, measure: Measure, realizada: boolean, detalle: string): ProjectedEvent {
   return {
     ...factEvent(source, fact, "ACTUACION", "mat_actuacion", false, [
       { column: "dominio", type: "varchar", value: measure.dominio },
@@ -297,7 +297,7 @@ function measureEvents(source: ProjectionSource, fact: Fact): ProjectedEvent[] {
 }
 
 /** Hechos clínicos (`AP_FACT_RECORDED` · `AP_FACT_RECTIFIED`). */
-const factRecorded: StepTranslator = (source, fields, payload) => {
+export const factRecorded: StepTranslator = (source, fields, payload) => {
   const fact = factOf(source, fields, payload.screenId);
   const value = fact.fields;
   switch (fact.type) {

@@ -267,6 +267,9 @@ function stateId(source: ProjectionSource): string {
   return deterministicUuid(`estado:${source.operationId.toLowerCase()}`);
 }
 
+/** Cambios de estado de la visita: siempre generan su estado, aunque otra rama sume eventos. */
+const LIFECYCLE_EVENTS: readonly string[] = ["CONTINUITY_CONFIRMED", "VISIT_CLOSURE_PENDING", "VISIT_CLOSED"];
+
 function lifecycle(
   source: ProjectionSource,
   fields: Fields,
@@ -342,7 +345,8 @@ export function translateHu01To05(
   let estados: ProjectedState[] = [];
   let cierre: ProjectionPlan["cierre"] = null;
   const eventTranslator = events[source.eventType];
-  if (eventTranslator) {
+  const isLifecycle = LIFECYCLE_EVENTS.includes(source.eventType);
+  if (eventTranslator && !isLifecycle) {
     eventos = eventTranslator(source, payload.fields, payload);
   } else if (source.eventType === "AP_STEP_SAVED" || source.eventType === "CREATE_VISIT" || source.eventType === "RECORD_EVENTS") {
     const translate = steps[payload.screenId];
@@ -352,6 +356,8 @@ export function translateHu01To05(
     eventos = translate(source, payload.fields, payload);
   } else {
     ({ estados, cierre } = lifecycle(source, payload.fields));
+    // Las ramas posteriores suman datos al cambio de estado (por ejemplo, el desenlace al cerrar, HU-32).
+    if (eventTranslator) eventos = eventTranslator(source, payload.fields, payload);
   }
 
   const visitId = source.visitId.toLowerCase();

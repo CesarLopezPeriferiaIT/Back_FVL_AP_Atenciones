@@ -63,7 +63,7 @@ Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` d
 
 El evento explícito `VISIT_CLOSED` cambia el estado de recepción a `closed` en la misma transacción que conserva la operación, la copia y el acuse. Sale de la lista activa del servidor. Reenviar la misma operación devuelve su acuse original; las operaciones nuevas sobre una visita cerrada se rechazan. Los cierres históricos se reconcilian con `db/atenciones/migrations/002_ap_closed_visit_status.sql`, fuera del repositorio, a partir de sus operaciones de cierre confirmadas. La consulta conserva el acceso del titular a la copia cerrada. La inactividad no cierra visitas.
 
-## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-28)
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-34)
 
 Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
 
@@ -112,6 +112,18 @@ Fases, inducción, oxitocina y tomas son observaciones repetibles: no corrigen e
 | `confirmacion_prolapso` | `mat_ap_emergencia` PROLAPSO_CORDON |
 
 Cada hecho rectificado (`AP_FACT_RECTIFIED`) corrige su revisión anterior con «Rectificación del hecho en la app» (G-15). Las actuaciones se validan contra `mat_opcion` (error 51102). Requisitos: `db/atenciones/permisos/ap_mat_hu23_28.sql` y `db/atenciones/catalogos/ap_actuaciones_hu23_28.sql`. Verificación: `db/atenciones/verificacion/hu23_28.sql`.
+
+### HU-29 a HU-34
+
+| Origen en la app | Tablas |
+| --- | --- |
+| `uterotonico_alumbramiento` · `hora_alumbramiento` (P-23) | `mat_ap_alumbramiento`, ligado al nacimiento vigente |
+| `control_posparto` | `mat_ap_posparto` (tono, presión, dolor, sangrado, lactancia) |
+| `evaluacion_anticoncepcion` (P-24) | `mat_ap_anticoncepcion` y `mat_ap_categoria_metodo` (el DIU aplica a cobre y levonorgestrel; «pendiente» y «necesita TEV» quedan como razón) |
+| `VISIT_CLOSED` (P-25) | Además del estado CERRADA: `mat_desenlace` (G-12: «Se desconoce» → SE_DESCONOCE), `mat_actuacion` AP_EGRESO por educación entregada, `mat_ap_nacimiento` con la vía cuando el cierre la trae (G-16) y `mat_remision` con el destino real que corrige la remisión anterior |
+| `intento_llamada` (Hospital Padrino) | `mat_contacto` con `realizado` = 0: un intento no acredita contacto |
+
+HU-34: cada evento referencia el paquete de reglas en `mat_parametro_version`, que incluye los parámetros clínicos versionados. Requisitos: `db/atenciones/permisos/ap_mat_hu29_34.sql` y `db/atenciones/catalogos/ap_catalogo_hu29_34.sql`. Verificación: `db/atenciones/verificacion/hu29_34.sql`.
 
 ## Contenedor y promoción
 

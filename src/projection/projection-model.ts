@@ -72,7 +72,19 @@ export type EventClass =
   | "AP_TOMA"
   | "ACTUACION"
   | "AP_NACIMIENTO"
-  | "REANIMACION_FETAL";
+  | "REANIMACION_FETAL"
+  | "AP_ALUMBRAMIENTO"
+  | "AP_POSPARTO"
+  | "AP_ANTICONCEP"
+  | "DESENLACE"
+  | "CONTACTO";
+
+/** Categoría de elegibilidad de un método (`mat_ap_categoria_metodo`): número o razón. */
+export interface ProjectedMethodCategory {
+  readonly metodo: string;
+  readonly categoria: number | null;
+  readonly razon: string | null;
+}
 
 /** Recién nacido de un evento de nacimiento (`mat_recien_nacido`). */
 export interface ProjectedNewborn {
@@ -136,6 +148,8 @@ export interface ProjectedEvent {
   readonly corrige?: { readonly eventoId?: string; readonly motivo: string };
   /** Recién nacidos del evento de nacimiento. */
   readonly recienNacidos?: readonly ProjectedNewborn[];
+  /** Categorías por método de la evaluación de anticoncepción. */
+  readonly categoriasMetodo?: readonly ProjectedMethodCategory[];
   /** Opciones de `mat_opcion` que deben existir antes de insertar (actuaciones). */
   readonly opciones?: readonly { readonly dominio: string; readonly codigo: string }[];
 }
