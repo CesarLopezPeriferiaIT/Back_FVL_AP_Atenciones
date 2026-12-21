@@ -153,7 +153,7 @@ class FakeRequest implements SqlRequestPort {
         episode_id: String(this.values.get("episode_id")),
         site_id: String(this.values.get("site_id")),
         owner_subject_id: String(this.values.get("owner_subject_id")),
-        status: "active",
+        status: this.values.get("visit_status") as VisitRow["status"],
         server_version: String(this.values.get("server_version")),
         updated_at: new Date(),
         protected_snapshot: String(this.values.get("protected_snapshot")),
@@ -168,6 +168,7 @@ class FakeRequest implements SqlRequestPort {
       if (row) {
         this.database.visits.set(key, {
           ...row,
+          status: this.values.get("visit_status") as VisitRow["status"],
           server_version: String(this.values.get("server_version")),
           updated_at: new Date(),
           protected_snapshot: String(this.values.get("protected_snapshot")),
@@ -400,4 +401,16 @@ test("readiness requires both candidate tables and a live connection", async () 
   const connectionFailure = new FakeSqlDriver();
   connectionFailure.database.failConnect = true;
   assert.equal(await storeFor(connectionFailure).isReady(), false);
+});
+
+test("closes the reception visit on VISIT_CLOSED and excludes it from active visits", async () => {
+  const driver = new FakeSqlDriver();
+  const store = storeFor(driver);
+  await store.submit(submitInput());
+  const closing = { ...operation, operationId: "9fdc62ec-35c1-4b79-9a1d-1ed036dff9c5", baseServerVersion: "1", eventType: "VISIT_CLOSED" };
+  await store.submit(submitInput({ operation: closing }));
+  assert.equal(driver.database.visits.get(visitId)?.status, "closed");
+  assert.deepEqual(await store.listActive({ subjectId: session.subject, position: null, pageSize: 10 }), { items: [], hasMore: false });
+  await assert.rejects(store.submit(submitInput({ operation: { ...operation, operationId: "afdc62ec-35c1-4b79-9a1d-1ed036dff9c6", baseServerVersion: "2" } })),
+    (error: unknown) => error instanceof AttentionError && error.code === "OPERATION_NOT_ADMITTED");
 });
