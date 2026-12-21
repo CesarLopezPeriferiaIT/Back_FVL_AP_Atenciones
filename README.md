@@ -32,6 +32,7 @@ El servidor escucha en `AP_PORT` (predeterminado `3000`). `/health/live` confirm
 | --- | --- |
 | `AP_PORT` | Puerto HTTP del proceso. |
 | `AP_IDENTITY_TIMEOUT_MS` | Límite de espera del proveedor U-01. |
+| `AP_IDENTITY_MTLS_CERT_PATH`, `AP_IDENTITY_MTLS_KEY_PATH`, `AP_IDENTITY_MTLS_CA_PATH` | Certificado de cliente, llave y CA de la fachada de identidad, como archivos montados. Donde el runtime solo entrega variables (archivos de entorno de ECS), usar en su lugar `AP_IDENTITY_MTLS_CERT_PEM_BASE64`, `AP_IDENTITY_MTLS_KEY_PEM_BASE64` y `AP_IDENTITY_MTLS_CA_PEM_BASE64`: el PEM en base64 de una sola línea. Por cada pieza, ruta o PEM, no ambos. |
 | `AP_MAX_OPERATION_BYTES` | Límite técnico de solicitud JSON. `1048576` es provisional y debe homologarse bajo D-08. |
 | `AP_ACTIVE_VISITS_PAGE_SIZE` | Tamaño de página. `50` es provisional y debe homologarse bajo D-08. |
 | `AP_CURSOR_KEY_BASE64` | Clave AES-256-GCM codificada en Base64 para cifrar/bindear cursores; suministrar desde el gestor institucional, distinta por ambiente y nunca versionada. |
@@ -76,6 +77,8 @@ Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifra
 ## Contenedor y promoción
 
 El `Dockerfile` existente conserva la imagen Node 24 con digest fijado, construcción multi-stage y usuario no privilegiado `node`. La imagen no ejecuta DDL ni incluye `.env`, certificados o secretos. Validar y promover el mismo digest de `dev` a `qas` con configuración y secretos segregados; `prd` requiere aprobaciones operativas. No existe ambiente técnico separado `pt`.
+
+Despliegue en dev: `buildspec.yml` (CodeBuild) construye la imagen, la publica en ECR `ap-atenciones-back-dev` con la etiqueta del commit y `dev-latest`, y genera `imagedefinitions.json` para el contenedor `atenciones` de ECS.
 
 Esta entrega no despliega ni habilita tráfico institucional. Siguen pendientes la homologación de identidad y certificados, el perfil de protección y permiso offline, las reglas de cierre, la verificación de la revisión y permisos SQL de `dev`, conectividad/dispositivo y operación. Las mismas estructuras y publicaciones se promueven sin variación clínica entre ambientes, manteniendo configuración y credenciales separadas.
 
