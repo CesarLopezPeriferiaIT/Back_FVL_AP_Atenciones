@@ -96,7 +96,7 @@ export function createMssqlDriver(client: MssqlClientPort): SqlDriverPort {
   };
 }
 
-const mssqlDriver = createMssqlDriver(sql as unknown as MssqlClientPort);
+export const mssqlDriver = createMssqlDriver(sql as unknown as MssqlClientPort);
 
 interface VisitRow {
   visit_id: string;
@@ -227,6 +227,7 @@ export class SqlAttentionStore implements AttentionStore {
         .input("site_id", this.driver.types.NVarChar(64), visitSiteId)
         .input("owner_subject_id", this.driver.types.NVarChar(128), current?.owner_subject_id ?? input.session.subject)
         .input("server_version", this.driver.types.BigInt, resultVersion)
+        .input("visit_status", this.driver.types.NVarChar(10), operation.eventType === "VISIT_CLOSED" ? "closed" : "active")
         .input("protected_snapshot", this.driver.types.NVarChar(this.driver.types.MAX), snapshot)
         .input("protected_summary", this.driver.types.NVarChar(this.driver.types.MAX), summary);
       if (!current) {
@@ -235,12 +236,12 @@ export class SqlAttentionStore implements AttentionStore {
              (visit_id, episode_id, site_id, owner_subject_id, status, server_version, updated_at,
              protected_snapshot, protected_summary)
           VALUES
-            (@visit_id, @episode_id, @site_id, @owner_subject_id, 'active', @server_version, SYSUTCDATETIME(),
+            (@visit_id, @episode_id, @site_id, @owner_subject_id, @visit_status, @server_version, SYSUTCDATETIME(),
              @protected_snapshot, @protected_summary)`);
       } else {
         await visitRequest.query(`
           UPDATE dbo.ap_atencion_visita
-          SET server_version = @server_version, updated_at = SYSUTCDATETIME(),
+          SET status = @visit_status, server_version = @server_version, updated_at = SYSUTCDATETIME(),
               protected_snapshot = @protected_snapshot,
               protected_summary = @protected_summary
           WHERE visit_id = @visit_id AND owner_subject_id = @owner_subject_id AND status = 'active'`);
@@ -397,9 +398,10 @@ export class SqlAttentionStore implements AttentionStore {
   }
 }
 
-export function createSqlAttentionStore(
+/** Configuración SQL de Atenciones (AP_SQL_*); `null` si falta algún dato. */
+export function readSqlAttentionConfig(
   env: NodeJS.ProcessEnv = process.env,
-): SqlAttentionStore | null {
+): SqlAttentionStoreConfig | null {
   const { AP_SQL_SERVER, AP_SQL_DATABASE, AP_SQL_USER, AP_SQL_PASSWORD, AP_SQL_PORT } = env;
   const port = Number(AP_SQL_PORT);
   if (
@@ -413,7 +415,7 @@ export function createSqlAttentionStore(
   ) {
     return null;
   }
-  return new SqlAttentionStore({
+  return {
     server: AP_SQL_SERVER,
     database: AP_SQL_DATABASE,
     user: AP_SQL_USER,
@@ -421,5 +423,12 @@ export function createSqlAttentionStore(
     port,
     encrypt: env.AP_SQL_ENCRYPT !== "false",
     trustServerCertificate: env.AP_SQL_TRUST_SERVER_CERTIFICATE === "true",
-  });
+  };
+}
+
+export function createSqlAttentionStore(
+  env: NodeJS.ProcessEnv = process.env,
+): SqlAttentionStore | null {
+  const config = readSqlAttentionConfig(env);
+  return config ? new SqlAttentionStore(config) : null;
 }

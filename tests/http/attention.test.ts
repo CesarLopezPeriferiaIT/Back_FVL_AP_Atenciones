@@ -280,3 +280,39 @@ test("allows authenticated users to write features and rejects unsupported versi
   const invalidVersion = await send(app.request, { ...operation, baseServerVersion: "not-decimal" });
   assert.equal(invalidVersion.status, 422);
 });
+
+
+test("preserves clinical boolean true/false and list values in the opaque snapshot round trip", async (t) => {
+  const { request } = await start(t);
+  // Encoding fixture only; the runtime keeps its configured protection profile.
+  const capture = {
+    embarazo_gemelar: false,
+    cesarea_previa: false,
+    sin_pulsioximetro: true,
+    peso_no_disponible: false,
+    talla_no_disponible: true,
+    sangrado_tamizaje: false,
+    prolapso_tamizaje: false,
+    presentacion: "Cefálica",
+    membranas: "Íntegras",
+  };
+  const payload = {
+    ...operation.protectedSnapshot,
+    value: Buffer.from(JSON.stringify(capture), "utf8").toString("base64"),
+  };
+  const stored = await request("/ap/sync/operations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...operation, protectedSnapshot: payload }),
+  });
+  assert.equal(stored.status, 200);
+  const response = await request(`/ap/visits/${visitId}/snapshot?siteId=site-test`);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.data.protectedSnapshot, payload);
+  const restored = JSON.parse(Buffer.from(result.data.protectedSnapshot.value, "base64").toString("utf8"));
+  assert.deepEqual(restored, capture);
+  for (const key of Object.keys(capture)) {
+    if (typeof capture[key as keyof typeof capture] === "boolean") assert.equal(typeof restored[key as keyof typeof capture], "boolean");
+  }
+});

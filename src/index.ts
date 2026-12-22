@@ -1,10 +1,12 @@
 import { createApp } from "./app.js";
 import { UnavailableAttentionStore } from "./application/unavailable-attention-store.js";
 import { createCursorCodec } from "./infrastructure/cursor/aes-gcm-cursor-codec.js";
-import { createSqlAttentionStore } from "./infrastructure/sql/sql-attention-store.js";
+import { createSqlAttentionStore, readSqlAttentionConfig } from "./infrastructure/sql/sql-attention-store.js";
+import { SqlProjectionStore } from "./infrastructure/sql/sql-projection-store.js";
+import { Projector } from "./projection/projector.js";
 import type { IdentityPort } from "./identity/identity-port.js";
 import { createFacadeSessionClient } from "./identity/facade-session-client.js";
-import { createMutualTlsFetch } from "./identity/mtls-fetch.js";
+import { createMutualTlsFetch, isMutualTlsConfigured, mutualTlsFromEnv } from "./identity/mtls-fetch.js";
 import { configureOfflinePermit } from "./identity/offline-permit.js";
 
 const port = Number(process.env.AP_PORT ?? "3000");
@@ -15,13 +17,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const facadeUrl = process.env.AP_IDENTITY_FACADE_URL;
 const identityConfigured = process.env.AP_IDENTITY_FACADE_TRANSPORT_READY === "true";
 if (identityConfigured && !facadeUrl) throw new Error("Falta AP_IDENTITY_FACADE_URL");
-const mtlsFiles = {
-  certificatePath: process.env.AP_IDENTITY_MTLS_CERT_PATH ?? "",
-  privateKeyPath: process.env.AP_IDENTITY_MTLS_KEY_PATH ?? "",
-  caCertificatePath: process.env.AP_IDENTITY_MTLS_CA_PATH ?? "",
-};
-if (identityConfigured && Object.values(mtlsFiles).some((path) => !path)) {
-  throw new Error("Faltan las rutas de certificado, llave privada y CA para identidad mTLS");
+// Certificado, llave y CA: ruta montada (*_PATH) o PEM en base64 de una línea (*_PEM_BASE64).
+const mtlsFiles = mutualTlsFromEnv();
+if (identityConfigured && !isMutualTlsConfigured(mtlsFiles)) {
+  throw new Error("Faltan el certificado, la llave privada y la CA para identidad mTLS (ruta o PEM en base64)");
 }
 const unavailableIdentity: IdentityPort = {
   validateSession: async () => ({ kind: "unavailable" }),
@@ -36,6 +35,16 @@ const positiveInteger = (value: string | undefined, fallback: number): number =>
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 const sqlStore = createSqlAttentionStore();
+// Proyección a las tablas mat_* de BD_CONTROL_PRENATAL (HU-01 a HU-05). Se apaga con AP_PROJECTION_ENABLED=false.
+const sqlConfig = readSqlAttentionConfig();
+const projector = sqlConfig && process.env.AP_PROJECTION_ENABLED !== "false"
+  ? new Projector(new SqlProjectionStore(sqlConfig), {
+      batchSize: positiveInteger(process.env.AP_PROJECTION_BATCH_SIZE, 50),
+      intervalMs: positiveInteger(process.env.AP_PROJECTION_INTERVAL_MS, 5_000),
+      retryMinutes: positiveInteger(process.env.AP_PROJECTION_RETRY_MINUTES, 15),
+      log: (event) => console.info(JSON.stringify({ component: "Atenciones", ...event })),
+    })
+  : null;
 const app = createApp({
   identity,
   issueOfflinePermit: configureOfflinePermit(process.env),
@@ -50,6 +59,7 @@ const app = createApp({
     maxOperationBytes: positiveInteger(process.env.AP_MAX_OPERATION_BYTES, 1_048_576),
     activeVisitsPageSize: positiveInteger(process.env.AP_ACTIVE_VISITS_PAGE_SIZE, 50),
     identityConfigured,
+    ...(projector ? { onOperationAccepted: () => projector.wake() } : {}),
     ...(mtlsFetch && facadeUrl ? { identityReady: async () => {
       const endpoint = new URL("authorization/session-context", facadeUrl.endsWith("/") ? facadeUrl : facadeUrl + "/");
       try {
@@ -62,4 +72,7 @@ const app = createApp({
   },
 });
 
-app.listen(port, () => console.info("Atenciones iniciado", { identityConfigured }));
+app.listen(port, () => {
+  projector?.start();
+  console.info("Atenciones iniciado", { identityConfigured, projection: projector !== null });
+});

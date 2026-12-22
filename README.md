@@ -32,10 +32,11 @@ El servidor escucha en `AP_PORT` (predeterminado `3000`). `/health/live` confirm
 | --- | --- |
 | `AP_PORT` | Puerto HTTP del proceso. |
 | `AP_IDENTITY_TIMEOUT_MS` | Límite de espera del proveedor U-01. |
+| `AP_IDENTITY_MTLS_CERT_PATH`, `AP_IDENTITY_MTLS_KEY_PATH`, `AP_IDENTITY_MTLS_CA_PATH` | Certificado de cliente, llave y CA de la fachada de identidad, como archivos montados. Donde el runtime solo entrega variables (archivos de entorno de ECS), usar en su lugar `AP_IDENTITY_MTLS_CERT_PEM_BASE64`, `AP_IDENTITY_MTLS_KEY_PEM_BASE64` y `AP_IDENTITY_MTLS_CA_PEM_BASE64`: el PEM en base64 de una sola línea. Por cada pieza, ruta o PEM, no ambos. |
 | `AP_MAX_OPERATION_BYTES` | Límite técnico de solicitud JSON. `1048576` es provisional y debe homologarse bajo D-08. |
 | `AP_ACTIVE_VISITS_PAGE_SIZE` | Tamaño de página. `50` es provisional y debe homologarse bajo D-08. |
 | `AP_CURSOR_KEY_BASE64` | Clave AES-256-GCM codificada en Base64 para cifrar/bindear cursores; suministrar desde el gestor institucional, distinta por ambiente y nunca versionada. |
-| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. El puerto debe definirse institucionalmente. |
+| `AP_SQL_SERVER`, `AP_SQL_PORT`, `AP_SQL_DATABASE` | Destino SQL privado aprobado para U-04. `AP_SQL_DATABASE` es `BD_CONTROL_PRENATAL` en todos los ambientes: LOGIN y AP comparten la base, cada uno con su usuario SQL. El puerto debe definirse institucionalmente. |
 | `AP_SQL_USER`, `AP_SQL_PASSWORD` | Identidad SQL de mínimo privilegio, entregada desde custodia institucional. No usar credenciales de LOGIN. |
 | `AP_SQL_ENCRYPT`, `AP_SQL_TRUST_SERVER_CERTIFICATE` | Transporte cifrado; la confianza de certificados debe seguir la política institucional. El ejemplo exige cifrado y no confía en certificados arbitrarios. |
 
@@ -59,12 +60,31 @@ Todas las rutas de negocio agregan `X-Request-Id` y `Cache-Control: no-store`. U
 
 El adaptador SQL usa una transacción serializable y consultas parametrizadas. El evento protegido, su digest/idempotencia, versión de visita, snapshot, resumen y recibo se confirman juntos; no hay acuse previo al commit. Todas las lecturas y mutaciones filtran por el `subject` propietario. `siteId` se usa para seleccionar el contexto de los datos.
 
-El diseño original `db/migrations/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
+Los `.sql` no viven en este repositorio: están en la carpeta `db/atenciones/` del proyecto. El diseño original `db/atenciones/borradores/001_ap_sync_protected_store.candidate.sql` se conserva como referencia. La migración versionada `db/atenciones/migrations/001_ap_sync_protected_store.sql` crea el almacenamiento protegido en un catálogo dedicado de AP y se aplicó a la base local de E2E. FVL confirmó que local, `dev`, `qas` y `prd` comparten estructura. Antes de habilitar el servicio en cada ambiente se verifica que tenga la misma revisión; solo se aplica la migración si falta. No se ejecutó DDL en bases institucionales y siguen pendientes los permisos de servicio, cifrado, retención y backup.
 
 La consulta no infiere cierres ni cambia el estado por inactividad. Los códigos de cierre y el efecto clínico explícito siguen pendientes de D-04/D-05; hasta su homologación no se implementa transición a `closed`.
+
+## Proyección a las tablas `mat_*` de FVL (HU-01 a HU-05)
+
+Decisión del 2026-12-17: la app envía con el perfil `plain-json-v1` (sin cifrado de aplicación, solo HTTPS) y el servicio guarda cada paso en las tablas clínicas de FVL de `BD_CONTROL_PRENATAL`, **sin tablas nuevas**.
+
+- **Recepción:** no cambia. Guarda la operación en `ap_atencion_operacion` y `ap_atencion_visita` (fuente de verdad) y responde el recibo.
+- **Proyector** (`src/projection`): en segundo plano, cada `AP_PROJECTION_INTERVAL_MS` y justo después de cada recibo, toma las operaciones que aún no tienen recibo en `mat_sync_operacion` y escribe en una transacción `mat_episodio`, `mat_visita`, `mat_estado_visita`, `mat_evento`, `mat_ap_elegibilidad` (P-01), `mat_ap_admision` y `mat_antecedente_obstetrico` (P-02), `mat_signos` (P-03), `mat_monitoria_fetal` (P-05), `mat_parametro_version`, `mat_sync_operacion` y `mat_auditoria`. Los identificadores derivan del `operationId` (UUID v5): reprocesar no duplica.
+- **Pendientes:** si una operación no se puede guardar (catálogo, dato inválido o pantalla de otra historia), queda un intento fallido en `mat_auditoria` (`accion = 'PROYECCION_PENDIENTE'`, `exito = 0`), el motivo va al log del servicio (`ap-projection-pending`) y se reintenta cada `AP_PROJECTION_RETRY_MINUTES`. Las enviadas con el perfil cifrado `device` quedan como `PROYECCION_NO_LEGIBLE` y no se reintentan.
+- **Correcciones:** editar un paso ya enviado crea un evento nuevo que apunta al anterior de la misma visita y clase (`corrige_evento_id`) con el motivo «Edición del paso en la app» (G-15).
+- **Requisitos:** permisos `db/atenciones/permisos/ap_mat_hu01_05.sql` (fuera del repositorio). Verificación: `db/atenciones/verificacion/hu01_05.sql`. Se apaga con `AP_PROJECTION_ENABLED=false`.
 
 ## Contenedor y promoción
 
 El `Dockerfile` existente conserva la imagen Node 24 con digest fijado, construcción multi-stage y usuario no privilegiado `node`. La imagen no ejecuta DDL ni incluye `.env`, certificados o secretos. Validar y promover el mismo digest de `dev` a `qas` con configuración y secretos segregados; `prd` requiere aprobaciones operativas. No existe ambiente técnico separado `pt`.
 
+Despliegue en dev: `buildspec.yml` (CodeBuild) construye la imagen, la publica en ECR `ap-atenciones-back-dev` con la etiqueta del commit y `dev-latest`, y genera `imagedefinitions.json` para el contenedor `atenciones` de ECS.
+
 Esta entrega no despliega ni habilita tráfico institucional. Siguen pendientes la homologación de identidad y certificados, el perfil de protección y permiso offline, las reglas de cierre, la verificación de la revisión y permisos SQL de `dev`, conectividad/dispositivo y operación. Las mismas estructuras y publicaciones se promueven sin variación clínica entre ambientes, manteniendo configuración y credenciales separadas.
+
+
+## Tipos de captura móvil HU-01 a HU-05
+
+Las respuestas Sí / No de AP se originan en el móvil como booleanos JSON `true` / `false`; una respuesta no diligenciada no equivale a `false`. Las listas conservan sus valores canónicos (por ejemplo, `presentacion: "Cefálica"` y `membranas: "Íntegras"`), aunque la etiqueta móvil incluya una explicación. El contrato U-04 recibe bloques protegidos opacos: preserva sus bytes y no convierte las respuestas en cadenas, números o etiquetas. Esta corrección de controles no necesita un cambio de esquema SQL ni del sobre de sincronización.
+
+La prueba HTTP `tests/http/attention.test.ts` verifica la conservación del snapshot y los tipos. `../scripts/test-ap-backend-e2e.mjs` comprueba registro/login, sincronización SQL Server, reenvío idempotente, aislamiento por usuario y recuperación de campos booleanos y listas con datos de prueba. El perfil de protección de producción no se define por los fixtures de esas pruebas.

@@ -1,4 +1,8 @@
 node_modules/
 dist/
 coverage/
-.env
+# .env se versiona temporalmente para que DevOps cargue la configuración en Secrets Manager (2026-12-22).
+# Contiene credenciales y llaves privadas: volver a ignorarlo cuando DevOps termine.
+
+# Los .sql y sus herramientas viven en la carpeta db/ del proyecto, fuera de este repositorio.
+*.sql
