@@ -11,20 +11,54 @@ export interface MutualTlsFiles {
   readonly certificatePath: string;
   readonly privateKeyPath: string;
   readonly caCertificatePath: string;
+  /** Alternativa a cada ruta: el PEM codificado en base64 en una sola línea (runtimes que solo entregan variables). */
+  readonly certificatePemBase64?: string;
+  readonly privateKeyPemBase64?: string;
+  readonly caCertificatePemBase64?: string;
 }
 
-/** Creates an HTTPS-only fetch transport whose client certificate and trust root are mounted by the runtime. */
+/** Lee del entorno la configuración mTLS: por cada pieza, ruta montada (`*_PATH`) o PEM en base64 (`*_PEM_BASE64`). */
+export function mutualTlsFromEnv(env: NodeJS.ProcessEnv = process.env): MutualTlsFiles {
+  return {
+    certificatePath: env.AP_IDENTITY_MTLS_CERT_PATH ?? "",
+    privateKeyPath: env.AP_IDENTITY_MTLS_KEY_PATH ?? "",
+    caCertificatePath: env.AP_IDENTITY_MTLS_CA_PATH ?? "",
+    certificatePemBase64: env.AP_IDENTITY_MTLS_CERT_PEM_BASE64 ?? "",
+    privateKeyPemBase64: env.AP_IDENTITY_MTLS_KEY_PEM_BASE64 ?? "",
+    caCertificatePemBase64: env.AP_IDENTITY_MTLS_CA_PEM_BASE64 ?? "",
+  };
+}
+
+const PIECES = [
+  ["certificatePath", "certificatePemBase64", "AP_IDENTITY_MTLS_CERT"],
+  ["privateKeyPath", "privateKeyPemBase64", "AP_IDENTITY_MTLS_KEY"],
+  ["caCertificatePath", "caCertificatePemBase64", "AP_IDENTITY_MTLS_CA"],
+] as const;
+
+const inlineOf = (value: string | undefined): string => value?.replace(/\s+/g, "") ?? "";
+
+/** True cuando el certificado, la llave y la CA tienen cada uno una ruta o un PEM en base64. */
+export function isMutualTlsConfigured(files: MutualTlsFiles): boolean {
+  return PIECES.every(([path, inline]) => Boolean(files[path]) || Boolean(inlineOf(files[inline])));
+}
+
+function material(files: MutualTlsFiles, [path, inline, name]: (typeof PIECES)[number]): Buffer {
+  const encoded = inlineOf(files[inline]);
+  if (files[path] && encoded) throw new Error(`Configure ${name}_PATH o ${name}_PEM_BASE64, no ambos`);
+  if (!encoded) return readFileSync(files[path]);
+  const pem = Buffer.from(encoded, "base64");
+  if (!pem.toString("utf8").includes("-----BEGIN ")) throw new Error(`${name}_PEM_BASE64 no contiene un PEM en base64`);
+  return pem;
+}
+
+/** Creates an HTTPS-only fetch transport with the client certificate and trust root (mounted files or inline PEM). */
 export function createMutualTlsFetch(files: MutualTlsFiles): typeof fetch {
-  if (!files.certificatePath || !files.privateKeyPath || !files.caCertificatePath) {
-    throw new Error("La identidad institucional requiere rutas de certificado, llave y CA");
+  if (!isMutualTlsConfigured(files)) {
+    throw new Error("La identidad institucional requiere certificado, llave y CA (ruta o PEM en base64)");
   }
 
-  const agent = new Agent({
-    cert: readFileSync(files.certificatePath),
-    key: readFileSync(files.privateKeyPath),
-    ca: readFileSync(files.caCertificatePath),
-    rejectUnauthorized: true,
-  });
+  const [cert, key, ca] = PIECES.map((piece) => material(files, piece));
+  const agent = new Agent({ cert, key, ca, rejectUnauthorized: true });
 
   return async (input, init = {}) => {
     const requestUrl = input instanceof Request

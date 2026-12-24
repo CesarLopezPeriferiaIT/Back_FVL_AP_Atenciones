@@ -15,17 +15,31 @@ export type IssueOfflinePermit = (context: ApSessionContext, apiKey: string) => 
   readonly signature: string;
 };
 
+/** Llave privada desde una ruta montada (`*_PATH`) o como PEM en base64 de una línea (`*_PEM_BASE64`), nunca ambas. */
+function signingKeyMaterial(path: string | undefined, encoded: string): Buffer {
+  if (path && encoded) {
+    throw new Error("Configure AP_OFFLINE_SIGNING_KEY_PATH o AP_OFFLINE_SIGNING_KEY_PEM_BASE64, no ambos");
+  }
+  if (path) return readFileSync(path);
+  const pem = Buffer.from(encoded, "base64");
+  if (!pem.toString("utf8").includes("-----BEGIN ")) {
+    throw new Error("AP_OFFLINE_SIGNING_KEY_PEM_BASE64 no contiene un PEM en base64");
+  }
+  return pem;
+}
+
 export function configureOfflinePermit(env: NodeJS.ProcessEnv): IssueOfflinePermit | undefined {
   const { AP_OFFLINE_SIGNING_KEY_PATH: path, AP_OFFLINE_SIGNING_KEY_ID: keyId,
     AP_OFFLINE_ENVIRONMENT: environment, AP_OFFLINE_TTL_HOURS: hours } = env;
-  if (!path && !keyId && !environment && !hours) return undefined;
+  const encoded = env.AP_OFFLINE_SIGNING_KEY_PEM_BASE64?.replace(/\s+/g, "") ?? "";
+  if (!path && !encoded && !keyId && !environment && !hours) return undefined;
   const ttl = Number(hours ?? 24);
-  if (!path || !keyId || !/^[\w.-]{1,64}$/.test(keyId) ||
+  if ((!path && !encoded) || !keyId || !/^[\w.-]{1,64}$/.test(keyId) ||
       !environment || !["dev", "qas", "prd"].includes(environment) ||
       !Number.isInteger(ttl) || ttl < 1 || ttl > 24) {
     throw new Error("Configuración inválida para emitir permisos offline de AP");
   }
-  const key = createPrivateKey(readFileSync(path));
+  const key = createPrivateKey(signingKeyMaterial(path, encoded));
   if (key.asymmetricKeyType !== "ed25519") {
     throw new Error("La firma del permiso offline AP requiere Ed25519");
   }
