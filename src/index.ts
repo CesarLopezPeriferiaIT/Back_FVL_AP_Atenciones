@@ -6,7 +6,7 @@ import { SqlProjectionStore } from "./infrastructure/sql/sql-projection-store.js
 import { Projector } from "./projection/projector.js";
 import type { IdentityPort } from "./identity/identity-port.js";
 import { createFacadeSessionClient } from "./identity/facade-session-client.js";
-import { createMutualTlsFetch } from "./identity/mtls-fetch.js";
+import { createMutualTlsFetch, isMutualTlsConfigured, mutualTlsFromEnv } from "./identity/mtls-fetch.js";
 import { configureOfflinePermit } from "./identity/offline-permit.js";
 
 const port = Number(process.env.AP_PORT ?? "3000");
@@ -17,13 +17,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const facadeUrl = process.env.AP_IDENTITY_FACADE_URL;
 const identityConfigured = process.env.AP_IDENTITY_FACADE_TRANSPORT_READY === "true";
 if (identityConfigured && !facadeUrl) throw new Error("Falta AP_IDENTITY_FACADE_URL");
-const mtlsFiles = {
-  certificatePath: process.env.AP_IDENTITY_MTLS_CERT_PATH ?? "",
-  privateKeyPath: process.env.AP_IDENTITY_MTLS_KEY_PATH ?? "",
-  caCertificatePath: process.env.AP_IDENTITY_MTLS_CA_PATH ?? "",
-};
-if (identityConfigured && Object.values(mtlsFiles).some((path) => !path)) {
-  throw new Error("Faltan las rutas de certificado, llave privada y CA para identidad mTLS");
+// Certificado, llave y CA: ruta montada (*_PATH) o PEM en base64 de una línea (*_PEM_BASE64).
+const mtlsFiles = mutualTlsFromEnv();
+if (identityConfigured && !isMutualTlsConfigured(mtlsFiles)) {
+  throw new Error("Faltan el certificado, la llave privada y la CA para identidad mTLS (ruta o PEM en base64)");
 }
 const unavailableIdentity: IdentityPort = {
   validateSession: async () => ({ kind: "unavailable" }),
