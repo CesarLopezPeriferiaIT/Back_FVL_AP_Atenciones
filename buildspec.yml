@@ -1,0 +1,34 @@
+version: 0.2
+
+# CodeBuild → ECR → ECS (dev). Mismo flujo que Back_FVL_Login: la imagen se etiqueta con el commit
+# y con dev-latest, y imagedefinitions.json le indica a la acción de despliegue de ECS qué imagen usar.
+# La imagen no lleva .env, certificados ni secretos: la configuración la entrega la task definition.
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: us-east-1
+    ECR_REPOSITORY: ap-atenciones-back-dev
+    CONTAINER_NAME: atenciones
+
+phases:
+  pre_build:
+    commands:
+      - ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+      - ECR_URI=${ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${ECR_REPOSITORY}
+      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-12)
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin ${ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com
+
+  build:
+    commands:
+      - docker build -t ${ECR_URI}:${IMAGE_TAG} .
+      - docker tag ${ECR_URI}:${IMAGE_TAG} ${ECR_URI}:dev-latest
+
+  post_build:
+    commands:
+      - docker push ${ECR_URI}:${IMAGE_TAG}
+      - docker push ${ECR_URI}:dev-latest
+      - printf '[{"name":"%s","imageUri":"%s"}]' "$CONTAINER_NAME" "${ECR_URI}:${IMAGE_TAG}" > imagedefinitions.json
+
+artifacts:
+  files:
+    - imagedefinitions.json
